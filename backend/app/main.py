@@ -1,25 +1,48 @@
+"""Punto de entrada: arma la app juntando core, portal y sistemas registrados.
+
+Es la "raíz de composición": el único módulo que conoce todas las piezas.
+Ninguna lógica de negocio vive acá.
+"""
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.router import api_router
 from app.core.config import get_settings
+from app.core.sistema import Sistema
+from app.portal.api import router as portal_router
+from app.registro import SISTEMAS
 
-settings = get_settings()
 
-app = FastAPI(
-    title=settings.app_name,
-    version=settings.version,
-    openapi_url=f"{settings.api_prefix}/openapi.json",
-    docs_url=f"{settings.api_prefix}/docs",
-    redoc_url=None,
-)
+def create_app(sistemas: tuple[Sistema, ...] = SISTEMAS) -> FastAPI:
+    settings = get_settings()
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins_list,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+    ids = [s.id for s in sistemas]
+    if len(ids) != len(set(ids)):
+        raise ValueError(f"Hay sistemas registrados con el mismo id: {ids}")
 
-app.include_router(api_router, prefix=settings.api_prefix)
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.version,
+        openapi_url=f"{settings.api_prefix}/openapi.json",
+        docs_url=f"{settings.api_prefix}/docs",
+        redoc_url=None,
+    )
+    app.state.sistemas = sistemas
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
+
+    app.include_router(portal_router, prefix=settings.api_prefix)
+    for sistema in sistemas:
+        app.include_router(
+            sistema.router, prefix=f"{settings.api_prefix}/{sistema.id}", tags=[sistema.nombre]
+        )
+    return app
+
+
+app = create_app()

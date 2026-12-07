@@ -1,0 +1,141 @@
+# Arquitectura — Centro de Reportería TCP
+
+App web de reportería de **solo lectura** para el directorio y los gerentes de FGF Trapani.
+Los datos se procesan en Microsoft Fabric (arquitectura medallón) y la app **solo lee la
+capa oro**. Toda la limpieza y la lógica de negocio que es igual para todos vive en Fabric.
+
+Requisitos y decisiones de negocio: [`requisitos.md`](requisitos.md).
+
+## 1. Vista general
+
+```
+Usuarios (directorio, gerentes)
+   │
+Frontend React + TypeScript (Azure Static Web Apps)
+   │  login con Google, solo cuentas de fgftrapani.com
+Backend FastAPI (Azure App Service)
+   │  valida el token de Google y la sesión
+   │  aplica permisos según grupos de Google Workspace
+   │  ejecuta consultas SQL parametrizadas sobre la capa oro
+   │  secretos en Azure Key Vault
+Microsoft Fabric · SQL analytics endpoint del Lakehouse (solo lectura)
+```
+
+- El navegador **nunca** accede a los datos: el backend es la única barrera de autorización.
+- Sistemas: **campo** (Agritracer) hoy; **fábrica** y otros más adelante.
+
+## 2. Monolito modular
+
+Una sola app (un repo, un despliegue) dividida en piezas con responsabilidades claras.
+Es más simple y barata que microservicios, y cada sistema queda lo bastante aislado como
+para extraerlo en el futuro si hiciera falta.
+
+### Capas
+
+Cada capa solo puede importar de las capas de abajo. Las reglas se **controlan
+automáticamente** en la CI: si alguien las rompe, el build falla.
+
+| Capa | Backend (`backend/app/`) | Frontend (`frontend/src/`) | Puede importar de |
+|---|---|---|---|
+| Composición | `main.py`, `registro.py` | `app/` | todo |
+| Portal | `portal/` | `portal/` | `core` |
+| Sistemas | `sistemas/<x>/` | `sistemas/<x>/` | `core` (nunca otro sistema ni `portal`) |
+| Core | `core/` | `core/` | solo `core` |
+
+- **`core/`**: lo transversal (configuración, contrato de sistemas, y más adelante seguridad,
+  permisos, acceso a datos y auditoría). No conoce ningún sistema concreto.
+- **`portal/`**: lo propio del portal (estado de la API, menú, página de inicio).
+- **`sistemas/<x>/`**: cada sistema de negocio, autónomo. Si dos sistemas necesitan algo en
+  común, ese algo se mueve a `core/`.
+- **Composición**: el único lugar que conoce todas las piezas y las conecta.
+
+Control: backend con [import-linter](https://import-linter.readthedocs.io/)
+(contratos en `backend/pyproject.toml`, comando `lint-imports`); frontend con
+`frontend/scripts/verificar-segmentacion.mjs` (corre dentro de `npm run lint`).
+
+### Contrato de un sistema
+
+**Backend** — `core/sistema.py` define `Sistema` y `Seccion`. Cada sistema expone una
+constante `SISTEMA` con su id, nombre, secciones y router:
+
+- El router se monta en `/api/<id>/...`: cada sistema tiene su espacio de URLs.
+- El id de cada sección es su **identificador de permiso**: `campo.cosecha`, `campo.gente`, etc.
+
+**Frontend** — `core/sistema.ts` define `SistemaFrontend`: el id y una función que carga
+su código en forma perezosa (se descarga recién cuando el usuario entra al sistema). El
+nombre y las secciones **no** se repiten en el frontend: los manda el backend en
+`/api/menu`, que es la única fuente de verdad (y más adelante vendrá filtrado por permisos).
+
+## 3. Cómo sumar cosas
+
+### Un sistema nuevo (p. ej. fábrica)
+
+1. Backend: crear `app/sistemas/fabrica/` con `modulo.py` (su `SISTEMA`) y `__init__.py`.
+2. Backend: agregarlo a `SISTEMAS` en `app/registro.py`.
+3. Frontend: crear `src/sistemas/fabrica/` con `index.ts` (manifiesto) y `Rutas.tsx`.
+4. Frontend: agregarlo a `SISTEMAS` en `src/app/registro.ts`.
+
+Nada del código existente cambia, salvo una línea en cada registro.
+
+### Un reporte nuevo dentro de un sistema
+
+1. Backend: declarar la `Seccion` en el `modulo.py` del sistema y crear su router
+   (`sistemas/<x>/<seccion>/api.py`), incluido en el router del sistema.
+2. Frontend: agregar la `<Route path="<id-seccion>">` en `sistemas/<x>/Rutas.tsx`.
+
+El menú lo toma solo del backend.
+
+## 4. Estructura de carpetas
+
+```
+backend/
+  app/
+    main.py              Raíz de composición: arma la app y monta los sistemas
+    registro.py          Lista de sistemas activos
+    core/
+      config.py          Configuración por variables de entorno
+      sistema.py         Contrato Sistema / Seccion
+    portal/
+      api.py             /api/health, /api/menu
+      schemas.py
+    sistemas/
+      campo/
+        modulo.py        Declaración del sistema Campo
+  tests/
+  pyproject.toml         Dependencias, ruff, pytest y contratos de import-linter
+
+frontend/
+  src/
+    main.tsx             Punto de montaje
+    app/                 Raíz de composición: App, rutas, registro de sistemas
+    core/
+      api/               Cliente HTTP único y tipos de la API
+      layout/            Shell (barra, menú), contexto del menú, páginas de error
+      ui/                Tema (tokens de diseño) y componentes compartidos
+      sistema.ts         Contrato SistemaFrontend
+    portal/              Página de inicio del portal
+    sistemas/
+      campo/             Manifiesto, sub-rutas y páginas de Campo
+  scripts/
+    verificar-segmentacion.mjs
+```
+
+## 5. Decisiones de diseño
+
+| Decisión | Por qué |
+|---|---|
+| FastAPI + Pydantic | Valida cada filtro que llega del usuario, documentación automática de la API, buenas librerías oficiales de Google y Azure. |
+| Azure App Service (no Functions) | FastAPI corre tal cual, el caché en memoria sobrevive entre consultas y no hay arranques en frío. |
+| Azure Static Web Apps para el frontend | CDN, HTTPS y entornos de vista previa por pull request. |
+| Sin base de datos propia (por ahora) | La app solo lee Fabric. El mapeo grupo → sección va en un archivo versionado; los accesos se registran en Application Insights. |
+| Menú definido por el backend | Una sola fuente de verdad y, con el login, ya filtrado por permisos. Ocultar en el frontend es solo comodidad: la autorización real se valida en cada endpoint. |
+| Registros explícitos de sistemas | Se ve de un vistazo qué sistemas existen; sumar uno es una línea. |
+| CSS propio con tokens + CSS Modules | El portal no depende de una licencia de terceros; los estilos de un componente no afectan a otros. Los componentes de datos (grillas, gráficos, filtros) usarán **Syncfusion EJ2** cuando lleguen los reportes. |
+| React Router con carga perezosa por sistema | El código de cada sistema se descarga solo cuando se usa: la app no se vuelve más pesada a medida que crece. |
+
+## 6. Pendiente (próximos pasos)
+
+1. Login con Google (validación del claim `hd` en el backend) y sesión con cookie segura.
+2. Permisos por grupos de Google Workspace (Directory API), menú filtrado y auditoría de accesos.
+3. Conexión a Fabric y primeros reportes de campo, a medida que estén las tablas de oro.
+4. Despliegue en Azure (Key Vault, App Service, Static Web Apps; ambientes dev y prod).

@@ -1,15 +1,19 @@
-# Desarrollo con hot reload: docker compose -f docker-compose.dev.yml up
+# Desarrollo con recarga automática: docker compose -f docker-compose.dev.yml up
+# Puertos propios de esta app (para no chocar con otros proyectos):
+#   backend 8100 · frontend 5180
+name: reporteria-tcp-dev
+
 services:
   backend:
     image: python:3.13-slim
     working_dir: /app
-    command: sh -c "pip install -e '.[dev]' && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    command: sh -c "pip install -e '.[dev]' && uvicorn app.main:app --host 0.0.0.0 --port 8100 --reload"
     volumes:
       - ./backend:/app
     environment:
-      CORS_ORIGINS: http://localhost:5173
+      CORS_ORIGINS: http://localhost:5180
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8100:8100"
 
   frontend:
     image: node:24-alpine
@@ -19,8 +23,9 @@ services:
       - ./frontend:/app
       - /app/node_modules
     environment:
-      VITE_PROXY_TARGET: http://backend:8000
+      VITE_PROXY_TARGET: http://backend:8100
+      VITE_USAR_POLLING: "true"
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5180:5180"
     depends_on:
       - backend

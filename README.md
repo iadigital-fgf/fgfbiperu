@@ -1,38 +1,24 @@
-# fgfbiperu
+# Centro de Reportería TCP
+
+App web de reportería de **solo lectura** para el directorio y los gerentes de FGF Trapani.
+Lee la capa oro de Microsoft Fabric y muestra los reportes de cada sistema (hoy: Campo).
 
 - **Frontend:** React + TypeScript (Vite) → `frontend/`
 - **Backend:** Python + FastAPI + Pydantic → `backend/`
 
-## Estructura
+Documentación:
 
-```
-.
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   │   ├── routes/        # Endpoints (health, items)
-│   │   │   └── router.py      # Router principal
-│   │   ├── core/config.py     # Configuración con pydantic-settings
-│   │   ├── schemas/           # Modelos Pydantic (request/response)
-│   │   └── main.py            # App FastAPI
-│   ├── tests/
-│   ├── pyproject.toml
-│   └── Dockerfile
-├── frontend/
-│   ├── src/
-│   │   ├── api/               # Cliente HTTP y tipos
-│   │   └── App.tsx
-│   ├── nginx.conf             # Sirve el build y hace proxy de /api
-│   ├── vite.config.ts         # Proxy /api → backend en desarrollo
-│   └── Dockerfile
-├── docker-compose.yml         # Producción
-├── docker-compose.dev.yml     # Desarrollo con hot reload
-└── .github/workflows/ci.yml   # Lint, tests, build
-```
+- [`docs/arquitectura.md`](docs/arquitectura.md): estructura, reglas de segmentación y cómo
+  sumar sistemas o reportes.
+- [`docs/requisitos.md`](docs/requisitos.md): requisitos, decisiones tomadas y alcance del MVP.
 
 ## Desarrollo local
 
-**Backend** (http://localhost:8000, docs en `/api/docs`):
+Puertos propios de esta app, para no chocar con otros proyectos: backend **8100**,
+frontend **5180**, build de producción en Docker **8180**. Los contenedores se llaman
+`reporteria-tcp-*` (producción) y `reporteria-tcp-dev-*` (desarrollo).
+
+**Backend** (http://localhost:8100, documentación de la API en http://localhost:8100/api/docs):
 
 ```bash
 cd backend
@@ -40,10 +26,10 @@ python -m venv .venv
 .venv\Scripts\activate        # Linux/macOS: source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --port 8100
 ```
 
-**Frontend** (http://localhost:5173):
+**Frontend** (http://localhost:5180):
 
 ```bash
 cd frontend
@@ -51,32 +37,33 @@ npm install
 npm run dev
 ```
 
-Vite redirige `/api/*` al backend, así que no hace falta configurar CORS en desarrollo.
+Vite redirige `/api/*` al backend, así que en desarrollo no hace falta configurar CORS.
 
-O todo con Docker y hot reload:
+O todo con Docker y recarga automática:
 
 ```bash
 docker compose -f docker-compose.dev.yml up
 ```
 
-## Tests y lint
+## Tests y controles
 
 ```bash
-cd backend && ruff check . && pytest
+cd backend && ruff check . && lint-imports && pytest
 cd frontend && npm run lint && npm run build
 ```
 
+`lint-imports` (backend) y `npm run lint` (frontend) controlan las **reglas de segmentación**:
+`core` no conoce a ningún sistema y un sistema no importa código de otro. La CI corre todo
+esto en cada push y pull request.
+
 ## Despliegue
+
+El destino es Azure (App Service para el backend y Static Web Apps para el frontend); todavía
+no está configurado. Para probar una build de producción en local:
 
 ```bash
 docker compose up -d --build
 ```
 
-La app queda en http://localhost:8080 (cambiar con `APP_PORT`).
-
-- `frontend`: nginx sirve el build estático y hace proxy de `/api/` al servicio `backend`. Mismo origen, sin CORS.
-- `backend`: uvicorn en el puerto 8000, solo accesible dentro de la red de Docker. Healthcheck en `/api/health`.
-- Variables del backend en `backend/.env` (ver `backend/.env.example`).
-
-Si el frontend se publica en otro dominio (CDN, Static Web Apps, etc.), construirlo con
-`VITE_API_BASE_URL=https://api.ejemplo.com/api` y agregar ese origen a `CORS_ORIGINS` del backend.
+La app queda en http://localhost:8180 (cambiar con `APP_PORT`). nginx sirve el frontend y
+redirige `/api/` al backend.

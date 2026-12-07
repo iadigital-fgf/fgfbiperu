@@ -18,6 +18,8 @@ jobs:
           python-version: "3.13"
       - run: pip install -e ".[dev]"
       - run: ruff check .
+      # Reglas de segmentación entre capas y sistemas (ver docs/arquitectura.md)
+      - run: lint-imports
       - run: pytest
 
   frontend:
