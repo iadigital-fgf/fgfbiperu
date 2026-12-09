@@ -45,6 +45,22 @@ O todo con Docker y recarga automática:
 docker compose -f docker-compose.dev.yml up
 ```
 
+## Login con Google
+
+1. Pedir el **Client ID de OAuth** (Google Cloud Console → Credenciales → "ID de cliente de
+   OAuth" → tipo *Aplicación web*) con estos **orígenes de JavaScript autorizados**:
+   `http://localhost:5180` (desarrollo) y `http://localhost:8180` (build de producción local).
+2. Backend: en `backend/.env` completar `GOOGLE_CLIENT_ID` y `SESION_CLAVE`
+   (ver `backend/.env.example`; la clave se genera con
+   `python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+3. Frontend: copiar `frontend/.env.example` a `frontend/.env.local` y completar
+   `VITE_GOOGLE_CLIENT_ID` (el mismo Client ID).
+4. Para el build de producción con Docker: copiar `.env.example` a `.env` en la raíz y
+   completar `GOOGLE_CLIENT_ID`.
+
+Sin Client ID, la app muestra la pantalla de login con el aviso "El login no está configurado".
+Solo pueden entrar cuentas de Google Workspace de `fgftrapani.com` (se valida en el backend).
+
 ## Tests y controles
 
 ```bash

@@ -18,3 +18,9 @@ export interface MenuSistema {
   descripcion: string
   secciones: MenuSeccion[]
 }
+
+export interface Usuario {
+  email: string
+  nombre: string
+  foto: string | null
+}

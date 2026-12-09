@@ -1,5 +1,6 @@
 import { useState, type MouseEvent } from 'react'
 import { NavLink, Outlet } from 'react-router'
+import { useSesion, useUsuario } from '@/core/auth/sesionContexto'
 import { useMenu } from './menuContexto'
 import estilos from './Shell.module.css'
 
@@ -31,6 +32,7 @@ export function Shell() {
         <NavLink to="/" className={estilos.marca}>
           Centro de Reportería
         </NavLink>
+        <MenuUsuario />
       </header>
 
       <nav
@@ -48,6 +50,37 @@ export function Shell() {
       <main className={estilos.contenido}>
         <Outlet />
       </main>
+    </div>
+  )
+}
+
+function MenuUsuario() {
+  const usuario = useUsuario()
+  const { cerrarSesion } = useSesion()
+  const inicial = usuario.nombre.trim().charAt(0).toUpperCase() || '?'
+
+  return (
+    <div className={estilos.usuario}>
+      {usuario.foto ? (
+        <img
+          src={usuario.foto}
+          alt=""
+          className={estilos.avatar}
+          width={32}
+          height={32}
+          referrerPolicy="no-referrer"
+        />
+      ) : (
+        <span className={estilos.avatar} aria-hidden="true">
+          {inicial}
+        </span>
+      )}
+      <span className={estilos.nombreUsuario} title={usuario.email}>
+        {usuario.nombre}
+      </span>
+      <button type="button" className={estilos.salir} onClick={() => void cerrarSesion()}>
+        Salir
+      </button>
     </div>
   )
 }

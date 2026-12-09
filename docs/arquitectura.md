@@ -95,8 +95,10 @@ backend/
     core/
       config.py          Configuración por variables de entorno
       sistema.py         Contrato Sistema / Seccion
+      seguridad/         Token de Google, sesión (cookie) y UsuarioActual
     portal/
       api.py             /api/health, /api/menu
+      auth.py            /api/auth/login, /api/auth/logout, /api/me
       schemas.py
     sistemas/
       campo/
@@ -110,6 +112,7 @@ frontend/
     app/                 Raíz de composición: App, rutas, registro de sistemas
     core/
       api/               Cliente HTTP único y tipos de la API
+      auth/              Sesión, pantalla de login, RequiereSesion
       layout/            Shell (barra, menú), contexto del menú, páginas de error
       ui/                Tema (tokens de diseño) y componentes compartidos
       sistema.ts         Contrato SistemaFrontend
@@ -120,7 +123,37 @@ frontend/
     verificar-segmentacion.mjs
 ```
 
-## 5. Decisiones de diseño
+## 5. Autenticación
+
+```
+Navegador                       Backend                              Google
+   │ botón de Google ──────────────────────────────────────────────▶ │
+   │ ◀──────────────────────────────────────────── ID token (JWT) ── │
+   │ POST /api/auth/login {credential} ─▶ verifica firma, aud, iss,
+   │                                      email_verified, hd = fgftrapani.com
+   │ ◀── cookie de sesión (HttpOnly) ──── emite su propia sesión (JWT firmado, 8 h)
+   │ GET /api/... (cookie) ────────────▶ UsuarioActual: valida la cookie o 401
+```
+
+- **El backend decide.** El frontend solo muestra el botón; toda validación del token de Google
+  (incluido el dominio, claim `hd`) se hace en `core/seguridad/google.py` con la librería oficial.
+- **Sin Client ID no hay login.** Sin `audience`, la librería de Google no verificaría a quién va
+  dirigido el token; por eso el backend rechaza todo si `GOOGLE_CLIENT_ID` no está configurado.
+- **Sesión propia en cookie** (`core/seguridad/sesion.py`): JWT firmado con `SESION_CLAVE`,
+  algoritmo fijo (HS256), emisor y vencimiento obligatorios.
+  - `HttpOnly`: JavaScript no puede leerla (un script malicioso no roba la sesión).
+  - `Secure` + prefijo `__Host-` en producción: solo HTTPS y no la pueden fijar subdominios.
+  - `SameSite=Lax`: no viaja en POST desde otros sitios (protección contra CSRF). Además, los
+    POST exigen `Content-Type: application/json`, que un formulario de otro sitio no puede enviar.
+  - No se guarda en el servidor: vence sola. Cerrar sesión borra la cookie.
+- **Proteger un endpoint** es declarar el parámetro `usuario: UsuarioActual`
+  (`core/seguridad/dependencias.py`). Sin sesión válida responde 401 y el frontend vuelve al login.
+- **Producción no arranca insegura:** sin `SESION_CLAVE` (32+ caracteres), sin `GOOGLE_CLIENT_ID`
+  o con `COOKIE_SEGURA=false`, la configuración falla al iniciar.
+- Frontend: `core/auth/` (proveedor de sesión, pantalla de login, `RequiereSesion`). El cliente
+  HTTP avisa a la sesión ante cualquier 401.
+
+## 6. Decisiones de diseño
 
 | Decisión | Por qué |
 |---|---|
@@ -133,9 +166,8 @@ frontend/
 | CSS propio con tokens + CSS Modules | El portal no depende de una licencia de terceros; los estilos de un componente no afectan a otros. Los componentes de datos (grillas, gráficos, filtros) usarán **Syncfusion EJ2** cuando lleguen los reportes. |
 | React Router con carga perezosa por sistema | El código de cada sistema se descarga solo cuando se usa: la app no se vuelve más pesada a medida que crece. |
 
-## 6. Pendiente (próximos pasos)
+## 7. Pendiente (próximos pasos)
 
-1. Login con Google (validación del claim `hd` en el backend) y sesión con cookie segura.
-2. Permisos por grupos de Google Workspace (Directory API), menú filtrado y auditoría de accesos.
-3. Conexión a Fabric y primeros reportes de campo, a medida que estén las tablas de oro.
-4. Despliegue en Azure (Key Vault, App Service, Static Web Apps; ambientes dev y prod).
+1. Permisos por grupos de Google Workspace (Directory API), menú filtrado y auditoría de accesos.
+2. Conexión a Fabric y primeros reportes de campo, a medida que estén las tablas de oro.
+3. Despliegue en Azure (Key Vault, App Service, Static Web Apps; ambientes dev y prod).

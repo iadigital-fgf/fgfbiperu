@@ -29,6 +29,48 @@
   text-decoration: none;
 }
 
+.usuario {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-primario-suave);
+  color: var(--color-primario);
+  font-weight: 600;
+  object-fit: cover;
+}
+
+.nombreUsuario {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 22ch;
+}
+
+.salir {
+  flex: none;
+  border: 1px solid rgb(255 255 255 / 0.6);
+  border-radius: var(--radio);
+  background: transparent;
+  color: inherit;
+  padding: 0.3rem 0.75rem;
+  cursor: pointer;
+}
+
+.salir:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
 .botonMenu {
   display: none;
   border: 0;
@@ -134,5 +176,10 @@
 
   .contenido {
     padding: 1rem;
+  }
+
+  /* En el celular solo se ve la foto y el botón para salir */
+  .nombreUsuario {
+    display: none;
   }
 }

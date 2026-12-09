@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.core.sistema import Sistema
 from app.portal.api import router as portal_router
+from app.portal.auth import router as auth_router
 from app.registro import SISTEMAS
 
 
@@ -38,6 +39,7 @@ def create_app(sistemas: tuple[Sistema, ...] = SISTEMAS) -> FastAPI:
     )
 
     app.include_router(portal_router, prefix=settings.api_prefix)
+    app.include_router(auth_router, prefix=settings.api_prefix)
     for sistema in sistemas:
         app.include_router(
             sistema.router, prefix=f"{settings.api_prefix}/{sistema.id}", tags=[sistema.nombre]

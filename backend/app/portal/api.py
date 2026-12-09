@@ -7,6 +7,7 @@ que carga `main.py`. Así portal y sistemas quedan desacoplados.
 from fastapi import APIRouter, Request
 
 from app.core.config import get_settings
+from app.core.seguridad import UsuarioActual
 from app.core.sistema import Sistema
 from app.portal.schemas import MenuSeccion, MenuSistema, Salud
 
@@ -20,12 +21,12 @@ def health() -> Salud:
 
 
 @router.get("/menu", response_model=list[MenuSistema])
-def menu(request: Request) -> list[MenuSistema]:
+def menu(request: Request, usuario: UsuarioActual) -> list[MenuSistema]:
     """Sistemas y secciones que se muestran en el menú del portal.
 
-    Por ahora devuelve todos. Cuando estén el login y los permisos, devolverá
-    solo los que el usuario puede ver (la validación real se hace igual en
-    cada endpoint de datos).
+    Requiere sesión. Por ahora devuelve todos los sistemas; en el paso de
+    permisos devolverá solo los que el usuario puede ver (la validación real se
+    hace igual en cada endpoint de datos).
     """
     sistemas: tuple[Sistema, ...] = request.app.state.sistemas
     return [
