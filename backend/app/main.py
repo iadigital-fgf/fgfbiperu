@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
+from app.core.datos import ErrorDatos, manejar_error_datos
 from app.core.sistema import Sistema
 from app.portal.api import router as portal_router
 from app.portal.auth import router as auth_router
@@ -29,6 +30,8 @@ def create_app(sistemas: tuple[Sistema, ...] = SISTEMAS) -> FastAPI:
         redoc_url=None,
     )
     app.state.sistemas = sistemas
+    # Si Fabric no responde, los endpoints de datos devuelven 503 con un mensaje claro.
+    app.add_exception_handler(ErrorDatos, manejar_error_datos)
 
     app.add_middleware(
         CORSMiddleware,

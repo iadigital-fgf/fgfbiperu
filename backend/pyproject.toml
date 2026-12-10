@@ -10,6 +10,9 @@ dependencies = [
     "google-auth>=2.40",
     "requests>=2.32",
     "PyJWT>=2.10",
+    # Lectura de Fabric (SQL analytics endpoint) con token de Entra ID
+    "mssql-python>=1.19",
+    "azure-identity>=1.27",
 ]
 
 [project.optional-dependencies]

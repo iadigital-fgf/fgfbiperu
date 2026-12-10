@@ -9,6 +9,9 @@ services:
         required: false
     environment:
       ENVIRONMENT: production
+      # Producción solo acepta la identidad administrada de Azure. En el equipo no existe,
+      # así que en este build local los datos de Fabric responden 503 (el resto funciona).
+      FABRIC_CREDENCIAL: administrada
     restart: unless-stopped
 
   frontend:

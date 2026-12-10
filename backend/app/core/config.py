@@ -39,6 +39,24 @@ class Settings(BaseSettings):
     # Cookie solo por HTTPS. Desactivar únicamente en desarrollo local.
     cookie_segura: bool = True
 
+    # --- Microsoft Fabric (SQL analytics endpoint del Lakehouse, solo lectura) ---
+    # Servidor: Lakehouse → SQL analytics endpoint → Configuración → "SQL connection string".
+    # No es secreto (sin una identidad autorizada no da acceso), pero no va al repo.
+    fabric_servidor: str = ""
+    # Base por defecto de la conexión (el Lakehouse). Las tablas de otro Lakehouse del
+    # mismo workspace se pueden nombrar con tres partes: base.esquema.tabla.
+    fabric_base: str = ""
+    # Con qué identidad se pide el token de Entra ID:
+    #   administrada → identidad administrada del App Service (Azure). Única válida en producción.
+    #   navegador    → cuenta propia, login en el navegador (desarrollo en el equipo).
+    #   dispositivo  → cuenta propia, código en la consola (desarrollo dentro de Docker).
+    fabric_credencial: Literal["administrada", "navegador", "dispositivo"] = "administrada"
+    # Solo si la identidad administrada es "asignada por el usuario": su Client ID.
+    fabric_identidad_client_id: str = ""
+    # Segundos para establecer la conexión y para cada consulta.
+    fabric_timeout_conexion: int = 30
+    fabric_timeout_consulta: int = 60
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
@@ -46,6 +64,10 @@ class Settings(BaseSettings):
     @property
     def login_configurado(self) -> bool:
         return bool(self.google_client_id)
+
+    @property
+    def fabric_configurado(self) -> bool:
+        return bool(self.fabric_servidor and self.fabric_base)
 
     @model_validator(mode="after")
     def _validar_seguridad(self) -> "Settings":
@@ -59,6 +81,10 @@ class Settings(BaseSettings):
                 faltantes.append("GOOGLE_CLIENT_ID")
             if not self.cookie_segura:
                 faltantes.append("COOKIE_SEGURA=true")
+            # En un servidor no hay nadie para hacer un login interactivo, y los datos
+            # deben leerse con la identidad de la app, no con la cuenta de una persona.
+            if self.fabric_credencial != "administrada":
+                faltantes.append("FABRIC_CREDENCIAL=administrada")
             if faltantes:
                 raise ValueError(f"Configuración de producción incompleta: {', '.join(faltantes)}")
         elif not clave:

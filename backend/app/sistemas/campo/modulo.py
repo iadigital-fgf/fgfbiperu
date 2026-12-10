@@ -9,8 +9,14 @@ Agritracer en Fabric. Para agregar una sección:
 from fastapi import APIRouter
 
 from app.core.sistema import Sistema
+from app.sistemas.campo import estado
+from app.sistemas.campo.config import get_campo_settings
+
+# Valida los nombres de tablas y columnas al arrancar (ver config.py).
+get_campo_settings()
 
 router = APIRouter()
+router.include_router(estado.router)
 
 SISTEMA = Sistema(
     id="campo",

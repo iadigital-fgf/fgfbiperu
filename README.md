@@ -61,6 +61,25 @@ docker compose -f docker-compose.dev.yml up
 Sin Client ID, la app muestra la pantalla de login con el aviso "El login no está configurado".
 Solo pueden entrar cuentas de Google Workspace de `fgftrapani.com` (se valida en el backend).
 
+## Conexión a Fabric
+
+El backend lee la capa oro por el SQL analytics endpoint del Lakehouse, en solo lectura.
+
+1. En `backend/.env` completar `FABRIC_SERVIDOR` (Lakehouse → SQL analytics endpoint →
+   Configuración → "SQL connection string") y `FABRIC_BASE` (ver `backend/.env.example`).
+2. Elegir la credencial con `FABRIC_CREDENCIAL`:
+   - `navegador` (backend corriendo en el equipo): en la primera consulta se abre el navegador
+     para entrar con la cuenta de Microsoft. Se repite cada vez que se reinicia el backend.
+   - `dispositivo` (backend en Docker, ya fijado en `docker-compose.dev.yml`): en los logs aparece
+     un código para ingresar en https://microsoft.com/devicelogin.
+   - `administrada`: identidad administrada de Azure. Es la única que acepta producción.
+3. Probar: con sesión iniciada, abrir http://localhost:8100/api/campo/estado-datos. Devuelve
+   la tabla, la cantidad de filas y el rango de fechas.
+
+Los nombres de tablas y columnas de Campo se cambian con las variables `CAMPO_*`, sin tocar
+código. En el build de producción local (puerto 8180) no hay identidad administrada, así que
+los datos de Fabric responden 503; el resto de la app funciona.
+
 ## Tests y controles
 
 ```bash

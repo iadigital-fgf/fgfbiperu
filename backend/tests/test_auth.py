@@ -229,6 +229,8 @@ _PRODUCCION_OK = {
     "google_client_id": "id.apps.googleusercontent.com",
     "sesion_clave": "x" * 32,
     "cookie_segura": True,
+    # Explícito para no depender del .env local (en desarrollo suele ser "navegador").
+    "fabric_credencial": "administrada",
 }
 
 

@@ -96,6 +96,7 @@ backend/
       config.py          Configuración por variables de entorno
       sistema.py         Contrato Sistema / Seccion
       seguridad/         Token de Google, sesión (cookie) y UsuarioActual
+      datos/             Lectura de Fabric (SQL analytics endpoint) y nombres SQL
     portal/
       api.py             /api/health, /api/menu
       auth.py            /api/auth/login, /api/auth/logout, /api/me
@@ -103,6 +104,8 @@ backend/
     sistemas/
       campo/
         modulo.py        Declaración del sistema Campo
+        config.py        Nombres de tablas y columnas oro de Campo (variables CAMPO_*)
+        estado.py        /api/campo/estado-datos: filas y rango de fechas de la tabla oro
   tests/
   pyproject.toml         Dependencias, ruff, pytest y contratos de import-linter
 
@@ -153,21 +156,55 @@ Navegador                       Backend                              Google
 - Frontend: `core/auth/` (proveedor de sesión, pantalla de login, `RequiereSesion`). El cliente
   HTTP avisa a la sesión ante cualquier 401.
 
-## 6. Decisiones de diseño
+## 6. Acceso a datos (Fabric)
+
+```
+Endpoint de un sistema ── fabric.consultar(plantilla, parámetros, nombres) ──▶ core/datos
+                                                                                │ token de Entra ID
+                                                                                ▼
+                                       SQL analytics endpoint del Lakehouse (solo lectura)
+```
+
+- **Un solo punto de acceso:** `core/datos/fabric.py`. Los endpoints lo reciben con la
+  dependencia `FabricDep` (en los tests se reemplaza por uno falso).
+- **Sin secretos:** el token lo da la identidad administrada del App Service
+  (`FABRIC_CREDENCIAL=administrada`, la única aceptada en producción). En desarrollo se usa la
+  cuenta propia: `navegador` en el equipo, `dispositivo` dentro de Docker. La credencial se crea
+  en la primera consulta: la app arranca aunque Fabric no esté disponible.
+- **Valores siempre como parámetros:** la plantilla SQL es texto fijo del código
+  (`LiteralString`); fechas, módulo, lote, etc. viajan aparte como `?`.
+- **Nombres de tablas y columnas** (no pueden ir como parámetros): salen solo de la
+  configuración de cada sistema (p. ej. `sistemas/campo/config.py`, variables `CAMPO_*`), se
+  validan al arrancar (letras, números y `_`) y se escriben entre corchetes. `core` no conoce
+  los nombres de ningún sistema.
+- **Solo lectura:** se rechazan plantillas que no empiecen con `SELECT`/`WITH` o que tengan más
+  de una sentencia. Además, el endpoint no permite escribir en las tablas del Lakehouse y la
+  identidad solo tiene permiso de lectura.
+- **Errores:** si Fabric falla, el detalle queda en el log del servidor (sin los parámetros
+  consultados) y el usuario recibe un 503 con un mensaje claro.
+- **Timeouts:** de conexión y de consulta, configurables (`FABRIC_TIMEOUT_*`).
+- `/api/health` **no** consulta Fabric: lo usan Docker y Azure cada pocos segundos. Para
+  verificar los datos de Campo está `/api/campo/estado-datos` (requiere sesión).
+
+## 7. Decisiones de diseño
 
 | Decisión | Por qué |
 |---|---|
 | FastAPI + Pydantic | Valida cada filtro que llega del usuario, documentación automática de la API, buenas librerías oficiales de Google y Azure. |
 | Azure App Service (no Functions) | FastAPI corre tal cual, el caché en memoria sobrevive entre consultas y no hay arranques en frío. |
 | Azure Static Web Apps para el frontend | CDN, HTTPS y entornos de vista previa por pull request. |
+| `mssql-python` para leer Fabric | Driver oficial de Microsoft; recibe directamente la credencial de `azure-identity` y no requiere instalar el driver ODBC aparte (en Linux solo tres librerías de sistema, ver `backend/Dockerfile`). |
+| SQL analytics endpoint (no GraphQL, DAX ni copia a otra base) | SQL estándar y parametrizable, solo lectura sobre el Lakehouse, sin secretos. El costo de capacidad se controla con caché (los datos cambian una vez por día). |
 | Sin base de datos propia (por ahora) | La app solo lee Fabric. El mapeo grupo → sección va en un archivo versionado; los accesos se registran en Application Insights. |
 | Menú definido por el backend | Una sola fuente de verdad y, con el login, ya filtrado por permisos. Ocultar en el frontend es solo comodidad: la autorización real se valida en cada endpoint. |
 | Registros explícitos de sistemas | Se ve de un vistazo qué sistemas existen; sumar uno es una línea. |
 | CSS propio con tokens + CSS Modules | El portal no depende de una licencia de terceros; los estilos de un componente no afectan a otros. Los componentes de datos (grillas, gráficos, filtros) usarán **Syncfusion EJ2** cuando lleguen los reportes. |
 | React Router con carga perezosa por sistema | El código de cada sistema se descarga solo cuando se usa: la app no se vuelve más pesada a medida que crece. |
 
-## 7. Pendiente (próximos pasos)
+## 8. Pendiente (próximos pasos)
 
-1. Permisos por grupos de Google Workspace (Directory API), menú filtrado y auditoría de accesos.
-2. Conexión a Fabric y primeros reportes de campo, a medida que estén las tablas de oro.
-3. Despliegue en Azure (Key Vault, App Service, Static Web Apps; ambientes dev y prod).
+1. Primer reporte de campo (cosecha: kilos), con caché de consultas.
+2. Permisos por grupos de Google Workspace (Directory API), menú filtrado y auditoría de accesos.
+3. Despliegue en Azure (Key Vault, App Service, Static Web Apps; ambientes dev y prod). Para
+   Fabric: compartir solo el Lakehouse oro con la identidad administrada (lectura por SQL) y
+   habilitar en el tenant el uso de las API de Fabric por identidades administradas.
