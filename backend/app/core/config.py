@@ -3,7 +3,7 @@ import secrets
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     # Segundos para establecer la conexión y para cada consulta.
     fabric_timeout_conexion: int = 30
     fabric_timeout_consulta: int = 60
+    # Caché en memoria de las consultas: cuánto dura cada resultado (0 = sin caché) y
+    # cuántos resultados distintos se guardan como máximo (se descartan los más viejos).
+    fabric_cache_minutos: int = Field(default=15, ge=0)
+    fabric_cache_max: int = Field(default=500, ge=1)
 
     @property
     def cors_origins_list(self) -> list[str]:

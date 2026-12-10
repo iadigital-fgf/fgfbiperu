@@ -79,8 +79,9 @@ Nada del código existente cambia, salvo una línea en cada registro.
 
 ### Un reporte nuevo dentro de un sistema
 
-1. Backend: declarar la `Seccion` en el `modulo.py` del sistema y crear su router
-   (`sistemas/<x>/<seccion>/api.py`), incluido en el router del sistema.
+1. Backend: crear la carpeta `sistemas/<x>/<seccion>/` con la misma forma que
+   `campo/cosecha/` (ver §6, "Capas de un reporte") e incluir su router en el del sistema.
+   Cuando tenga pantalla, declarar la `Seccion` en el `modulo.py` del sistema.
 2. Frontend: agregar la `<Route path="<id-seccion>">` en `sistemas/<x>/Rutas.tsx`.
 
 El menú lo toma solo del backend.
@@ -96,7 +97,7 @@ backend/
       config.py          Configuración por variables de entorno
       sistema.py         Contrato Sistema / Seccion
       seguridad/         Token de Google, sesión (cookie) y UsuarioActual
-      datos/             Lectura de Fabric (SQL analytics endpoint) y nombres SQL
+      datos/             Lectura de Fabric (SQL analytics endpoint), caché y nombres SQL
     portal/
       api.py             /api/health, /api/menu
       auth.py            /api/auth/login, /api/auth/logout, /api/me
@@ -106,6 +107,12 @@ backend/
         modulo.py        Declaración del sistema Campo
         config.py        Nombres de tablas y columnas oro de Campo (variables CAMPO_*)
         estado.py        /api/campo/estado-datos: filas y rango de fechas de la tabla oro
+        cosecha/
+          api.py         HTTP: /api/campo/cosecha/{periodo,filtros,kilos}
+          consultas.py   SQL: lo que se le pide a la fuente de datos
+          servicio.py    Armado de respuestas (sumas lote → módulo → etapa → total)
+          modelos.py     Forma de los filtros y las respuestas
+          periodos.py    Reglas de períodos (semana lun–dom, campaña feb–dic, ...)
   tests/
   pyproject.toml         Dependencias, ruff, pytest y contratos de import-linter
 
@@ -159,14 +166,28 @@ Navegador                       Backend                              Google
 ## 6. Acceso a datos (Fabric)
 
 ```
-Endpoint de un sistema ── fabric.consultar(plantilla, parámetros, nombres) ──▶ core/datos
-                                                                                │ token de Entra ID
-                                                                                ▼
-                                       SQL analytics endpoint del Lakehouse (solo lectura)
+Endpoint de un sistema ── fuente.leer(plantilla, parámetros, nombres) ──▶ core/datos
+                                                                   │ caché en memoria (15 min)
+                                                                   │ token de Entra ID
+                                                                   ▼
+                                SQL analytics endpoint del Lakehouse (solo lectura)
 ```
 
-- **Un solo punto de acceso:** `core/datos/fabric.py`. Los endpoints lo reciben con la
-  dependencia `FabricDep` (en los tests se reemplaza por uno falso).
+- **`leer` y `consultar`:** los reportes usan `leer`, que pasa por la caché y devuelve también
+  la hora en que se leyeron los datos. `consultar` va siempre a Fabric (chequeos como
+  `estado-datos`).
+- **Caché:** en memoria del proceso, por consulta completa (SQL + parámetros). Cada resultado
+  dura `FABRIC_CACHE_MINUTOS` (15) y se guardan como máximo `FABRIC_CACHE_MAX` (500); al
+  llenarse se descarta el usado hace más tiempo. Los errores no se guardan. Como todos los
+  usuarios ven los mismos datos, un resultado sirve para todos; cuando lleguen los permisos por
+  grupo, la clave de la caché tiene que seguir siendo solo la consulta (los permisos filtran
+  antes de consultar, no después).
+
+- **Interfaz `FuenteDatos`** (`core/datos/fuente.py`): los sistemas dependen de ella, nunca
+  de una implementación. Hoy la implementa `Fabric` (`core/datos/fabric.py`); un plan B (p. ej.
+  OneLake) sería otra clase con los mismos dos métodos (`leer` y `consultar`), sin tocar los
+  reportes. Los endpoints la reciben con la dependencia `FuenteDatosDep`; en los tests se
+  reemplaza por una falsa.
 - **Sin secretos:** el token lo da la identidad administrada del App Service
   (`FABRIC_CREDENCIAL=administrada`, la única aceptada en producción). En desarrollo se usa la
   cuenta propia: `navegador` en el equipo, `dispositivo` dentro de Docker. La credencial se crea
@@ -186,6 +207,33 @@ Endpoint de un sistema ── fabric.consultar(plantilla, parámetros, nombres) 
 - `/api/health` **no** consulta Fabric: lo usan Docker y Azure cada pocos segundos. Para
   verificar los datos de Campo está `/api/campo/estado-datos` (requiere sesión).
 
+### Capas de un reporte
+
+Cada reporte se divide igual que `campo/cosecha/`, y cada capa solo conoce a la de abajo:
+
+| Archivo | Responsabilidad | No sabe de |
+|---|---|---|
+| `api.py` | Recibir y validar parámetros, responder, códigos HTTP | SQL, sumas |
+| `consultas.py` | El SQL (plantillas fijas, valores como `?`) | HTTP, armado de respuestas |
+| `servicio.py` | Reglas de negocio: armar las respuestas a partir de las filas | HTTP, SQL |
+| `modelos.py` | Forma de filtros y respuestas (contrato con la pantalla) | — |
+
+Así cada parte se testea sola (el servicio, sin HTTP ni Fabric) y un reporte nuevo copia un
+modelo ya ordenado.
+
+### Reporte de cosecha
+
+- La tabla oro tiene una fila por fecha + etapa + módulo + lote. Jerarquía: etapa → módulo →
+  lote (cada lote pertenece a un solo módulo).
+- Fabric suma por lote (`SUM ... GROUP BY`) en una sola consulta; el backend suma esos
+  subtotales hacia módulo, etapa y total.
+- Todo período es un rango cerrado `BETWEEN desde AND hasta`. Las reglas (semana lunes a
+  domingo, mes, trimestre y semestre calendario, campaña febrero–diciembre) están solo en
+  `cosecha/periodos.py`; la pantalla le pide el rango al backend. "Hoy" se calcula en la zona
+  horaria de los campos (`CAMPO_ZONA_HORARIA`, por defecto `America/Lima`).
+- Los filtros opcionales se agregan con fragmentos SQL fijos del código; sus valores van como
+  parámetros. Rango máximo: un año.
+
 ## 7. Decisiones de diseño
 
 | Decisión | Por qué |
@@ -203,7 +251,8 @@ Endpoint de un sistema ── fabric.consultar(plantilla, parámetros, nombres) 
 
 ## 8. Pendiente (próximos pasos)
 
-1. Primer reporte de campo (cosecha: kilos), con caché de consultas.
+1. Pantalla del reporte de cosecha (con aviso "datos en etapa de prueba"); declarar la sección
+   `campo.cosecha` en el menú. Después: evolución dentro del período (mes a mes, día a día).
 2. Permisos por grupos de Google Workspace (Directory API), menú filtrado y auditoría de accesos.
 3. Despliegue en Azure (Key Vault, App Service, Static Web Apps; ambientes dev y prod). Para
    Fabric: compartir solo el Lakehouse oro con la identidad administrada (lectura por SQL) y

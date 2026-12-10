@@ -14,7 +14,9 @@ Es el ÚNICO lugar de la app que habla con Fabric. Garantías:
 import logging
 import re
 import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Annotated, Any, LiteralString
 
@@ -22,6 +24,8 @@ from fastapi import Depends, Request
 from fastapi.responses import JSONResponse
 
 from app.core.config import Settings, get_settings
+from app.core.datos.cache import CacheTTL
+from app.core.datos.fuente import ErrorDatos, Fila, FuenteDatos, Lectura
 from app.core.datos.identificadores import citar
 
 logger = logging.getLogger(__name__)
@@ -29,12 +33,6 @@ logger = logging.getLogger(__name__)
 _SOLO_LECTURA = re.compile(r"^\s*(SELECT|WITH)\b", re.IGNORECASE)
 _SERVIDOR = re.compile(r"^[A-Za-z0-9.-]+$")
 _BASE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-
-Fila = dict[str, Any]
-
-
-class ErrorDatos(Exception):
-    """No se pudieron leer los datos. El mensaje se puede mostrar al usuario."""
 
 
 class FabricNoConfigurado(ErrorDatos):
@@ -83,17 +81,23 @@ def _conectar_mssql(cadena: str, token_provider: Any, timeout: int) -> Any:
     return mssql_python.connect(cadena, token_provider=token_provider, timeout=timeout)
 
 
-class Fabric:
-    """Ejecuta consultas de solo lectura sobre el SQL analytics endpoint."""
+class Fabric(FuenteDatos):
+    """Implementación de `FuenteDatos` sobre el SQL analytics endpoint de Fabric."""
 
     def __init__(
         self,
         settings: Settings,
         conectar: Callable[[str, Any, int], Any] = _conectar_mssql,
+        reloj: Callable[[], float] = time.monotonic,
     ) -> None:
         self._settings = settings
         self._conectar = conectar
         self._token = _ProveedorToken(settings)
+        self._cache: CacheTTL[Lectura] = CacheTTL(
+            segundos=settings.fabric_cache_minutos * 60,
+            maximo=settings.fabric_cache_max,
+            reloj=reloj,
+        )
 
     @property
     def configurado(self) -> bool:
@@ -107,24 +111,13 @@ class Fabric:
             raise FabricNoConfigurado("La conexión a Fabric está mal configurada.")
         return f"Server={servidor},1433;Database={base};Encrypt=yes;TrustServerCertificate=no;"
 
-    def consultar(
-        self,
-        plantilla: LiteralString,
-        parametros: Sequence[Any] = (),
-        nombres: Mapping[str, str] | None = None,
-    ) -> list[Fila]:
-        """Ejecuta una consulta y devuelve sus filas como diccionarios.
-
-        - `plantilla`: SQL fijo del código. Los nombres de tablas y columnas van como
-          `{clave}` y se completan con `nombres` (de la configuración, validados y
-          entre corchetes). Los valores van como `?`.
-        - `parametros`: los valores de los `?`, en orden. Nunca se pegan en el SQL.
-        """
+    def _armar_sql(self, plantilla: LiteralString, nombres: Mapping[str, str] | None) -> str:
         if not _SOLO_LECTURA.match(plantilla) or ";" in plantilla:
             # Error de programación, no del usuario: se corta antes de llegar a Fabric.
             raise ValueError("Solo se permiten consultas SELECT/WITH de una sentencia.")
-        sql = plantilla.format(**{k: citar(v) for k, v in (nombres or {}).items()})
+        return plantilla.format(**{k: citar(v) for k, v in (nombres or {}).items()})
 
+    def _ejecutar(self, sql: str, parametros: tuple[Any, ...]) -> list[Fila]:
         if not self.configurado:
             raise FabricNoConfigurado("La conexión a Fabric no está configurada.")
         cadena = self._cadena_conexion()
@@ -134,7 +127,7 @@ class Fabric:
             try:
                 conexion.timeout = self._settings.fabric_timeout_consulta
                 cursor = conexion.cursor()
-                cursor.execute(sql, tuple(parametros))
+                cursor.execute(sql, parametros)
                 columnas = [d[0] for d in cursor.description]
                 return [dict(zip(columnas, fila, strict=True)) for fila in cursor.fetchall()]
             finally:
@@ -147,14 +140,57 @@ class Fabric:
                 "No se pudieron leer los datos de Fabric. Probá de nuevo en unos minutos."
             ) from exc
 
+    def consultar(
+        self,
+        plantilla: LiteralString,
+        parametros: Sequence[Any] = (),
+        nombres: Mapping[str, str] | None = None,
+    ) -> list[Fila]:
+        """Ejecuta una consulta (sin caché) y devuelve sus filas como diccionarios.
+
+        - `plantilla`: SQL fijo del código. Los nombres de tablas y columnas van como
+          `{clave}` y se completan con `nombres` (de la configuración, validados y
+          entre corchetes). Los valores van como `?`.
+        - `parametros`: los valores de los `?`, en orden. Nunca se pegan en el SQL.
+        """
+        return self._ejecutar(self._armar_sql(plantilla, nombres), tuple(parametros))
+
+    def leer(
+        self,
+        plantilla: LiteralString,
+        parametros: Sequence[Any] = (),
+        nombres: Mapping[str, str] | None = None,
+    ) -> Lectura:
+        """Como `consultar`, pero usa la caché y devuelve también cuándo se leyó.
+
+        Es lo que usan los reportes. La clave de la caché es el SQL final más los
+        parámetros: dos pedidos con los mismos filtros comparten el resultado.
+        """
+        sql = self._armar_sql(plantilla, nombres)
+        params = tuple(parametros)
+
+        def calcular() -> Lectura:
+            filas = self._ejecutar(sql, params)
+            return Lectura(filas=filas, leido_en=datetime.now(UTC))
+
+        return self._cache.obtener((sql, params), calcular)
+
+    def limpiar_cache(self) -> None:
+        self._cache.limpiar()
+
 
 @lru_cache
 def get_fabric() -> Fabric:
-    """Una única instancia por proceso: comparte la credencial y su token."""
+    """Una única instancia por proceso: comparte la credencial, su token y la caché."""
     return Fabric(get_settings())
 
 
-FabricDep = Annotated[Fabric, Depends(get_fabric)]
+def get_fuente_datos() -> FuenteDatos:
+    """La fuente de datos de la app. Hoy, Fabric. Los tests la reemplazan."""
+    return get_fabric()
+
+
+FuenteDatosDep = Annotated[FuenteDatos, Depends(get_fuente_datos)]
 
 
 async def manejar_error_datos(request: Request, exc: Exception) -> JSONResponse:

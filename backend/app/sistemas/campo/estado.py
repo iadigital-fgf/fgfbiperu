@@ -12,7 +12,7 @@ from datetime import date
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app.core.datos import FabricDep
+from app.core.datos import FuenteDatosDep
 from app.core.seguridad import UsuarioActual
 from app.sistemas.campo.config import get_campo_settings
 
@@ -27,10 +27,10 @@ class EstadoDatos(BaseModel):
 
 
 @router.get("/estado-datos", response_model=EstadoDatos)
-def estado_datos(usuario: UsuarioActual, fabric: FabricDep) -> EstadoDatos:
+def estado_datos(usuario: UsuarioActual, fuente: FuenteDatosDep) -> EstadoDatos:
     """Cantidad de filas y rango de fechas de la tabla oro de producción."""
     cfg = get_campo_settings()
-    filas = fabric.consultar(
+    filas = fuente.consultar(
         "SELECT COUNT(*) AS filas, MIN({fecha}) AS fecha_min, MAX({fecha}) AS fecha_max "
         "FROM {tabla}",
         nombres={"tabla": cfg.tabla_produccion, "fecha": cfg.col_fecha},

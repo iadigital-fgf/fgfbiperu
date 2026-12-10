@@ -14,8 +14,10 @@ from app.core.datos import (
     ErrorDatos,
     Fabric,
     FabricNoConfigurado,
+    FuenteDatos,
     IdentificadorInvalido,
-    get_fabric,
+    Lectura,
+    get_fuente_datos,
     validar_columna,
     validar_tabla,
 )
@@ -222,6 +224,15 @@ class FabricFalso:
             raise self.error
         return self.filas
 
+    def leer(self, plantilla, parametros=(), nombres=None):
+        return Lectura(filas=self.consultar(plantilla, parametros, nombres), leido_en=None)
+
+
+def test_fabric_y_el_falso_cumplen_la_interfaz():
+    fabric, _ = armar()
+    assert isinstance(fabric, FuenteDatos)
+    assert isinstance(FabricFalso(), FuenteDatos)
+
 
 @pytest.fixture
 def con_fabric(client_con_sesion):
@@ -229,7 +240,7 @@ def con_fabric(client_con_sesion):
     app = client_con_sesion.app
 
     def instalar(falso):
-        app.dependency_overrides[get_fabric] = lambda: falso
+        app.dependency_overrides[get_fuente_datos] = lambda: falso
         return client_con_sesion
 
     yield instalar

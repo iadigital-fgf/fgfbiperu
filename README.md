@@ -76,9 +76,23 @@ El backend lee la capa oro por el SQL analytics endpoint del Lakehouse, en solo 
 3. Probar: con sesión iniciada, abrir http://localhost:8100/api/campo/estado-datos. Devuelve
    la tabla, la cantidad de filas y el rango de fechas.
 
-Los nombres de tablas y columnas de Campo se cambian con las variables `CAMPO_*`, sin tocar
+Los nombres de tablas y columnas de Campo (y la zona horaria, `CAMPO_ZONA_HORARIA`) se
+cambian con las variables `CAMPO_*`, sin tocar
 código. En el build de producción local (puerto 8180) no hay identidad administrada, así que
 los datos de Fabric responden 503; el resto de la app funciona.
+
+### Reporte de cosecha (API)
+
+Con sesión iniciada (documentación interactiva en http://localhost:8100/docs):
+
+| Endpoint | Qué devuelve |
+|---|---|
+| `GET /api/campo/cosecha/periodo?tipo=semana&fecha=2026-11-20` | Desde–hasta del período (`dia`, `semana`, `mes`, `trimestre`, `semestre`, `campania`). Sin `fecha`, usa hoy (hora de Perú). |
+| `GET /api/campo/cosecha/filtros` | Etapas → módulos → lotes con datos, y primera y última fecha. |
+| `GET /api/campo/cosecha/kilos?desde=2026-11-20&hasta=2026-11-20` | Kilos totales y por etapa, módulo y lote. Filtros opcionales: `etapa`, `modulo`, `lote`. |
+
+Los resultados se guardan 15 minutos en memoria (`FABRIC_CACHE_MINUTOS`): la primera consulta
+tarda alrededor de un segundo y las siguientes iguales, milisegundos.
 
 ## Tests y controles
 
