@@ -1,6 +1,6 @@
 # Requisitos — Centro de Reportería TCP
 
-> **Estado de las definiciones** (actualizado al 07/12/2026)
+> **Estado de las definiciones** (actualizado al 10/12/2026)
 >
 > | Tema (sección 7) | Definición |
 > |---|---|
@@ -9,7 +9,7 @@
 > | Conexión a Fabric | Identidad administrada del App Service (en local, cuenta propia). Conexión verificada con `LH_JabasPorDia` |
 > | Google Workspace | Dominio `fgftrapani.com`. Grupo inicial: Campo → reportes de campo. Resto de grupos a definir |
 > | Administración | Luis (gerente de sistemas): Google Workspace y Azure |
-> | Componentes de UI | Syncfusion EJ2 para grillas, gráficos y filtros (licencia a confirmar); portal con CSS propio |
+> | Componentes de UI | Mantine (MIT) para toda la interfaz: portal, login, controles, tablas, gráficos y calendarios |
 > | Campaña | De febrero a fines de diciembre |
 >
 > Las tablas de oro de la sección 4 son **provisionales**: hoy el Lakehouse `LH_JabasPorDia`

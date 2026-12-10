@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { Alert, Box, Center, Group, Image, Loader, Paper, Stack, Text, Title } from '@mantine/core'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { config } from '@/core/config'
 import { cargarGoogle } from './google'
 import { useSesion } from './sesionContexto'
-import estilos from './PaginaLogin.module.css'
 
 /** Pantalla de ingreso con el botón oficial de Google. */
 export function PaginaLogin({ aviso }: { aviso?: string }) {
@@ -43,35 +43,45 @@ export function PaginaLogin({ aviso }: { aviso?: string }) {
   }, [iniciarSesion])
 
   return (
-    <div className={estilos.fondo}>
-      <main className={estilos.tarjeta}>
-        <img src="/favicon.svg" alt="" className={estilos.logo} width={48} height={48} />
-        <h1 className={estilos.titulo}>Centro de Reportería</h1>
-        <p className={estilos.texto}>
-          Ingresá con tu cuenta de <strong>{config.dominio}</strong>.
-        </p>
+    <Center mih="100vh" bg="gray.0" p="md">
+      <Paper component="main" withBorder shadow="sm" p="xl" w="100%" maw={380}>
+        <Stack align="center" gap="sm" ta="center">
+          <Image src="/favicon.svg" alt="" w={48} h={48} radius="md" />
+          <Title order={1} size="h3">
+            Centro de Reportería
+          </Title>
+          <Text c="dimmed">
+            Ingresá con tu cuenta de <strong>{config.dominio}</strong>.
+          </Text>
 
-        {aviso && (
-          <p className={estilos.aviso} role="alert">
-            {aviso}
-          </p>
-        )}
+          {aviso && <AvisoLogin>{aviso}</AvisoLogin>}
 
-        {!config.googleClientId ? (
-          <p className={estilos.aviso} role="alert">
-            El login no está configurado (falta VITE_GOOGLE_CLIENT_ID).
-          </p>
-        ) : errorCarga ? (
-          <p className={estilos.aviso} role="alert">
-            {errorCarga}. Revisá tu conexión y recargá la página.
-          </p>
-        ) : (
-          <div className={estilos.boton} aria-busy={ingresando}>
-            <div ref={contenedorBoton} hidden={ingresando} />
-            {ingresando && <p className={estilos.texto}>Ingresando…</p>}
-          </div>
-        )}
-      </main>
-    </div>
+          {!config.googleClientId ? (
+            <AvisoLogin>El login no está configurado (falta VITE_GOOGLE_CLIENT_ID).</AvisoLogin>
+          ) : errorCarga ? (
+            <AvisoLogin>{errorCarga}. Revisá tu conexión y recargá la página.</AvisoLogin>
+          ) : (
+            // El botón lo dibuja Google (iframe): no se le pueden aplicar estilos de Mantine.
+            <Box mih={44} mt="xs" aria-busy={ingresando}>
+              <div ref={contenedorBoton} hidden={ingresando} />
+              {ingresando && (
+                <Group gap="xs">
+                  <Loader size="xs" />
+                  <Text c="dimmed">Ingresando…</Text>
+                </Group>
+              )}
+            </Box>
+          )}
+        </Stack>
+      </Paper>
+    </Center>
+  )
+}
+
+function AvisoLogin({ children }: { children: ReactNode }) {
+  return (
+    <Alert color="red" variant="light" w="100%" ta="left">
+      {children}
+    </Alert>
   )
 }

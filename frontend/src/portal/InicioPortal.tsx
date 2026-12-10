@@ -1,3 +1,4 @@
+import { Card, SimpleGrid, Text } from '@mantine/core'
 import { Link } from 'react-router'
 import { useMenu } from '@/core/layout/menuContexto'
 import { Cargando, MensajeError, MensajeVacio } from '@/core/ui/Estado'
@@ -22,21 +23,33 @@ export function InicioPortal() {
         </MensajeVacio>
       )}
       {menu.estado === 'listo' && menu.sistemas.length > 0 && (
-        <ul className={estilos.tarjetas}>
+        <SimpleGrid component="ul" cols={{ base: 1, sm: 2, lg: 3 }} className={estilos.lista}>
           {menu.sistemas.map((s) => (
             <li key={s.id}>
-              <Link to={`/${s.id}`} className={estilos.tarjeta}>
-                <span className={estilos.nombre}>{s.nombre}</span>
-                <span className={estilos.descripcion}>{s.descripcion}</span>
-                <span className={estilos.cantidad}>
+              <Card
+                component={Link}
+                to={`/${s.id}`}
+                withBorder
+                shadow="xs"
+                padding="lg"
+                h="100%"
+                className={estilos.tarjeta}
+              >
+                <Text size="lg" fw={600} c="verde.7">
+                  {s.nombre}
+                </Text>
+                <Text c="dimmed" mt={4}>
+                  {s.descripcion}
+                </Text>
+                <Text size="sm" c="dimmed" mt="auto" pt="sm">
                   {s.secciones.length === 0
                     ? 'Sin reportes todavía'
                     : `${s.secciones.length} ${s.secciones.length === 1 ? 'reporte' : 'reportes'}`}
-                </span>
-              </Link>
+                </Text>
+              </Card>
             </li>
           ))}
-        </ul>
+        </SimpleGrid>
       )}
     </Pagina>
   )

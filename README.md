@@ -3,7 +3,7 @@
 App web de reportería de **solo lectura** para el directorio y los gerentes de FGF Trapani.
 Lee la capa oro de Microsoft Fabric y muestra los reportes de cada sistema (hoy: Campo).
 
-- **Frontend:** React + TypeScript (Vite) → `frontend/`
+- **Frontend:** React + TypeScript (Vite) con Mantine → `frontend/`
 - **Backend:** Python + FastAPI + Pydantic → `backend/`
 
 Documentación:
@@ -93,6 +93,14 @@ Con sesión iniciada (documentación interactiva en http://localhost:8100/docs):
 
 Los resultados se guardan 15 minutos en memoria (`FABRIC_CACHE_MINUTOS`): la primera consulta
 tarda alrededor de un segundo y las siguientes iguales, milisegundos.
+
+### Reporte de cosecha (pantalla)
+
+http://localhost:5180/campo/cosecha (todavía no figura en el menú). Muestra el total de kilos,
+un gráfico de barras por etapa, módulo o lote, y una tabla con la jerarquía etapa → módulo →
+lote y sus subtotales. El período (día, semana, mes, trimestre, semestre, campaña o
+personalizado) y los filtros quedan en la URL, por ejemplo
+`/campo/cosecha?tipo=semana&fecha=2026-11-20&modulo=Módulo 02`.
 
 ## Tests y controles
 

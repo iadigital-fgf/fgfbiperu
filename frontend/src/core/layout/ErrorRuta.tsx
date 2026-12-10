@@ -1,3 +1,4 @@
+import { Anchor } from '@mantine/core'
 import { isRouteErrorResponse, Link, useRouteError } from 'react-router'
 import { MensajeError } from '@/core/ui/Estado'
 
@@ -10,7 +11,10 @@ export function ErrorRuta() {
 
   return (
     <MensajeError titulo="Algo salió mal">
-      {detalle} Probá recargar la página. <Link to="/">Volver al inicio</Link>
+      {detalle} Probá recargar la página.{' '}
+      <Anchor component={Link} to="/">
+        Volver al inicio
+      </Anchor>
     </MensajeError>
   )
 }

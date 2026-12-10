@@ -124,7 +124,7 @@ frontend/
       api/               Cliente HTTP único y tipos de la API
       auth/              Sesión, pantalla de login, RequiereSesion
       layout/            Shell (barra, menú), contexto del menú, páginas de error
-      ui/                Tema (tokens de diseño) y componentes compartidos
+      ui/                Tema de Mantine, formatos (números, fechas), estados, gráfico de barras y tabla jerárquica
       sistema.ts         Contrato SistemaFrontend
     portal/              Página de inicio del portal
     sistemas/
@@ -233,6 +233,14 @@ modelo ya ordenado.
   horaria de los campos (`CAMPO_ZONA_HORARIA`, por defecto `America/Lima`).
 - Los filtros opcionales se agregan con fragmentos SQL fijos del código; sus valores van como
   parámetros. Rango máximo: un año.
+- **Pantalla** (`frontend/src/sistemas/campo/cosecha/`, ruta `/campo/cosecha`): pide el rango a
+  `/periodo` (nunca lo calcula), las opciones de los filtros a `/filtros` y los kilos a `/kilos`.
+  El resultado es un gráfico de barras con selector de nivel (etapa, módulo o lote) y una sola
+  tabla jerárquica con subtotales. Período y filtros viven en la URL, así recargar o compartir
+  el enlace muestra lo mismo; lo que llega por la URL se valida en forma y contra el catálogo de
+  `/filtros`. Una consulta nueva cancela la anterior, para que una respuesta vieja no pise a la
+  nueva. Las fechas `AAAA-MM-DD` se formatean sin pasar por `Date` (evita el corrimiento de un
+  día por zona horaria) y `leido_en` (UTC) se muestra en la hora local.
 
 ## 7. Decisiones de diseño
 
@@ -246,13 +254,13 @@ modelo ya ordenado.
 | Sin base de datos propia (por ahora) | La app solo lee Fabric. El mapeo grupo → sección va en un archivo versionado; los accesos se registran en Application Insights. |
 | Menú definido por el backend | Una sola fuente de verdad y, con el login, ya filtrado por permisos. Ocultar en el frontend es solo comodidad: la autorización real se valida en cada endpoint. |
 | Registros explícitos de sistemas | Se ve de un vistazo qué sistemas existen; sumar uno es una línea. |
-| CSS propio con tokens + CSS Modules | El portal no depende de una licencia de terceros; los estilos de un componente no afectan a otros. Los componentes de datos (grillas, gráficos, filtros) usarán **Syncfusion EJ2** cuando lleguen los reportes. |
+| Mantine para toda la interfaz | Licencia MIT (sin costo, también para uso comercial). Una sola librería para el portal, el login, los controles, las tablas, los gráficos (`@mantine/charts`, sobre Recharts) y los calendarios (`@mantine/dates`). El tema (`core/ui/tema.ts`) es la única fuente de colores; los CSS Modules que hagan falta usan sus variables. Reemplazó a Syncfusion EJ2, que requería licencia comercial. |
 | React Router con carga perezosa por sistema | El código de cada sistema se descarga solo cuando se usa: la app no se vuelve más pesada a medida que crece. |
 
 ## 8. Pendiente (próximos pasos)
 
-1. Pantalla del reporte de cosecha (con aviso "datos en etapa de prueba"); declarar la sección
-   `campo.cosecha` en el menú. Después: evolución dentro del período (mes a mes, día a día).
+1. Declarar la sección `campo.cosecha` en el menú (backend): la pantalla ya existe en
+   `/campo/cosecha`. Después: evolución dentro del período (mes a mes, día a día).
 2. Permisos por grupos de Google Workspace (Directory API), menú filtrado y auditoría de accesos.
 3. Despliegue en Azure (Key Vault, App Service, Static Web Apps; ambientes dev y prod). Para
    Fabric: compartir solo el Lakehouse oro con la identidad administrada (lectura por SQL) y

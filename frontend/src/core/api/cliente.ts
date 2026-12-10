@@ -30,13 +30,23 @@ async function pedir<T>(ruta: string, init: RequestInit): Promise<T> {
   return (await res.json()) as T
 }
 
-/** Usa el mensaje del backend ("detail") si viene uno legible. */
+/**
+ * Usa el mensaje del backend ("detail") si viene uno legible: texto, o la lista estándar
+ * de errores de validación de FastAPI ([{ "msg": "..." }, ...]), de la que toma el primero.
+ */
 async function mensajeDeError(res: Response): Promise<string> {
   try {
     const cuerpo: unknown = await res.json()
     if (cuerpo && typeof cuerpo === 'object' && 'detail' in cuerpo) {
       const { detail } = cuerpo as { detail: unknown }
       if (typeof detail === 'string') return detail
+      if (Array.isArray(detail)) {
+        const primero: unknown = detail[0]
+        if (primero && typeof primero === 'object' && 'msg' in primero) {
+          const { msg } = primero as { msg: unknown }
+          if (typeof msg === 'string') return msg
+        }
+      }
     }
   } catch {
     // respuesta sin JSON: se usa el mensaje genérico

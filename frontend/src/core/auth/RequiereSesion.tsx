@@ -1,8 +1,8 @@
+import { Anchor, Center } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { Cargando, MensajeError } from '@/core/ui/Estado'
 import { PaginaLogin } from './PaginaLogin'
 import { useSesion } from './sesionContexto'
-import estilos from './PaginaLogin.module.css'
 
 /**
  * Muestra el contenido solo con sesión iniciada; si no, la pantalla de login.
@@ -20,20 +20,20 @@ export function RequiereSesion({ children }: { children: ReactNode }) {
       return <PaginaLogin aviso={sesion.aviso} />
     case 'cargando':
       return (
-        <div className={estilos.fondo}>
+        <Center mih="100vh" bg="gray.0">
           <Cargando />
-        </div>
+        </Center>
       )
     case 'error':
       return (
-        <div className={estilos.fondo}>
+        <Center mih="100vh" bg="gray.0" p="md">
           <MensajeError titulo={sesion.mensaje}>
             Revisá tu conexión.{' '}
-            <button type="button" className={estilos.enlace} onClick={reintentar}>
+            <Anchor component="button" type="button" onClick={reintentar}>
               Reintentar
-            </button>
+            </Anchor>
           </MensajeError>
-        </div>
+        </Center>
       )
   }
 }

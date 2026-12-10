@@ -2,6 +2,7 @@ import { createBrowserRouter, type RouteObject } from 'react-router'
 import { ErrorRuta } from '@/core/layout/ErrorRuta'
 import { NoEncontrado } from '@/core/layout/NoEncontrado'
 import { Shell } from '@/core/layout/Shell'
+import { Cargando } from '@/core/ui/Estado'
 import { InicioPortal } from '@/portal/InicioPortal'
 import { SISTEMAS } from './registro'
 
@@ -18,6 +19,8 @@ export const router = createBrowserRouter([
     Component: Shell,
     // Respaldo si falla el propio Shell
     errorElement: <ErrorRuta />,
+    // Al entrar directo a /<sistema>/..., mientras se descarga el código de ese sistema.
+    hydrateFallbackElement: <Cargando />,
     children: [
       {
         // Los errores de una pantalla se muestran dentro del portal: el menú sigue disponible.

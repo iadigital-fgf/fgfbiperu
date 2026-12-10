@@ -1,5 +1,5 @@
+import { Box, Stack, Text, Title } from '@mantine/core'
 import type { ReactNode } from 'react'
-import estilos from './Pagina.module.css'
 
 /** Encabezado y contenedor estándar de cada pantalla. */
 export function Pagina({
@@ -12,12 +12,14 @@ export function Pagina({
   children?: ReactNode
 }) {
   return (
-    <section className={estilos.pagina}>
-      <header className={estilos.encabezado}>
-        <h1 className={estilos.titulo}>{titulo}</h1>
-        {subtitulo && <p className={estilos.subtitulo}>{subtitulo}</p>}
-      </header>
+    <Box component="section" maw={1200} mx="auto">
+      <Stack component="header" gap={4} mb="lg">
+        <Title order={1} size="h2">
+          {titulo}
+        </Title>
+        {subtitulo && <Text c="dimmed">{subtitulo}</Text>}
+      </Stack>
       {children}
-    </section>
+    </Box>
   )
 }

@@ -1,127 +1,163 @@
-import { useState, type MouseEvent } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import {
+  Anchor,
+  AppShell,
+  Avatar,
+  Burger,
+  Button,
+  Group,
+  NavLink,
+  Stack,
+  Text,
+} from '@mantine/core'
+import { useDisclosure } from '@mantine/hooks'
+import { Link, Outlet, useMatch } from 'react-router'
 import { useSesion, useUsuario } from '@/core/auth/sesionContexto'
 import { useMenu } from './menuContexto'
-import estilos from './Shell.module.css'
 
 /**
  * Estructura común del portal: barra superior, menú lateral y el contenido de
- * la ruta actual. En pantallas chicas el menú se abre con el botón ☰.
+ * la ruta actual. Debajo del punto de corte "md" el menú se abre con el botón ☰.
  */
 export function Shell() {
-  const [menuAbierto, setMenuAbierto] = useState(false)
-
-  // En el celular, elegir una opción del menú lo cierra.
-  const cerrarAlNavegar = (e: MouseEvent<HTMLElement>) => {
-    if ((e.target as HTMLElement).closest('a')) setMenuAbierto(false)
-  }
+  const [menuAbierto, { toggle, close }] = useDisclosure(false)
 
   return (
-    <div className={estilos.shell}>
-      <header className={estilos.barra}>
-        <button
-          type="button"
-          className={estilos.botonMenu}
-          aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú'}
-          aria-expanded={menuAbierto}
-          aria-controls="menu-principal"
-          onClick={() => setMenuAbierto((v) => !v)}
-        >
-          ☰
-        </button>
-        <NavLink to="/" className={estilos.marca}>
-          Centro de Reportería
-        </NavLink>
-        <MenuUsuario />
-      </header>
+    <AppShell
+      header={{ height: 56 }}
+      navbar={{ width: 248, breakpoint: 'md', collapsed: { mobile: !menuAbierto } }}
+      padding="lg"
+    >
+      <AppShell.Header bg="verde.7" c="white" withBorder={false}>
+        <Group h="100%" px="md" gap="sm" wrap="nowrap">
+          <Burger
+            opened={menuAbierto}
+            onClick={toggle}
+            hiddenFrom="md"
+            size="sm"
+            color="white"
+            aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú'}
+            aria-expanded={menuAbierto}
+            aria-controls="menu-principal"
+          />
+          <Anchor component={Link} to="/" c="white" fw={600} underline="never">
+            Centro de Reportería
+          </Anchor>
+          <MenuUsuario />
+        </Group>
+      </AppShell.Header>
 
-      <nav
-        id="menu-principal"
-        className={`${estilos.menu} ${menuAbierto ? estilos.menuAbierto : ''}`}
-        aria-label="Menú principal"
-        onClick={cerrarAlNavegar}
-      >
-        <MenuSistemas />
-      </nav>
-      {menuAbierto && (
-        <div className={estilos.velo} onClick={() => setMenuAbierto(false)} aria-hidden="true" />
-      )}
+      <AppShell.Navbar id="menu-principal" component="nav" aria-label="Menú principal" p="sm">
+        {/* En el celular, elegir una opción cierra el menú. */}
+        <AppShell.Section grow style={{ overflowY: 'auto' }}>
+          <MenuSistemas alNavegar={close} />
+        </AppShell.Section>
+      </AppShell.Navbar>
 
-      <main className={estilos.contenido}>
+      <AppShell.Main bg="gray.0">
         <Outlet />
-      </main>
-    </div>
+      </AppShell.Main>
+    </AppShell>
   )
 }
 
 function MenuUsuario() {
   const usuario = useUsuario()
   const { cerrarSesion } = useSesion()
-  const inicial = usuario.nombre.trim().charAt(0).toUpperCase() || '?'
 
   return (
-    <div className={estilos.usuario}>
-      {usuario.foto ? (
-        <img
-          src={usuario.foto}
-          alt=""
-          className={estilos.avatar}
-          width={32}
-          height={32}
-          referrerPolicy="no-referrer"
-        />
-      ) : (
-        <span className={estilos.avatar} aria-hidden="true">
-          {inicial}
-        </span>
-      )}
-      <span className={estilos.nombreUsuario} title={usuario.email}>
+    <Group ml="auto" gap="sm" wrap="nowrap" miw={0}>
+      <Avatar
+        src={usuario.foto}
+        name={usuario.nombre}
+        alt=""
+        size={32}
+        color="verde"
+        variant="white"
+        // La foto viene de Google: sin referrer, Google no ve desde qué sitio se pide.
+        imageProps={{ referrerPolicy: 'no-referrer' }}
+      />
+      {/* En el celular solo se ve la foto y el botón para salir. */}
+      <Text visibleFrom="sm" truncate maw="22ch" title={usuario.email}>
         {usuario.nombre}
-      </span>
-      <button type="button" className={estilos.salir} onClick={() => void cerrarSesion()}>
+      </Text>
+      <Button
+        variant="outline"
+        color="white"
+        size="xs"
+        flex="none"
+        onClick={() => void cerrarSesion()}
+      >
         Salir
-      </button>
-    </div>
+      </Button>
+    </Group>
   )
 }
 
-function MenuSistemas() {
+function MenuSistemas({ alNavegar }: { alNavegar: () => void }) {
   const menu = useMenu()
 
-  if (menu.estado === 'cargando') return <p className={estilos.menuNota}>Cargando…</p>
-  if (menu.estado === 'error') return <p className={estilos.menuNota}>No se pudo cargar el menú.</p>
-  if (menu.sistemas.length === 0) {
-    return <p className={estilos.menuNota}>No tenés sistemas habilitados.</p>
-  }
-
-  const claseEnlace = ({ isActive }: { isActive: boolean }) =>
-    `${estilos.enlace} ${isActive ? estilos.activo : ''}`
+  const nota = (texto: string) => (
+    <Text c="dimmed" size="sm" m="xs">
+      {texto}
+    </Text>
+  )
+  if (menu.estado === 'cargando') return nota('Cargando…')
+  if (menu.estado === 'error') return nota('No se pudo cargar el menú.')
+  if (menu.sistemas.length === 0) return nota('No tenés sistemas habilitados.')
 
   return (
-    <ul className={estilos.lista}>
-      <li>
-        <NavLink to="/" end className={claseEnlace}>
-          Inicio
-        </NavLink>
-      </li>
+    <Stack gap={2}>
+      <EnlaceMenu to="/" etiqueta="Inicio" exacto alNavegar={alNavegar} />
       {menu.sistemas.map((sistema) => (
-        <li key={sistema.id}>
-          <NavLink to={`/${sistema.id}`} end className={claseEnlace}>
-            {sistema.nombre}
-          </NavLink>
-          {sistema.secciones.length > 0 && (
-            <ul className={estilos.sublista}>
-              {sistema.secciones.map((seccion) => (
-                <li key={seccion.id}>
-                  <NavLink to={`/${sistema.id}/${seccion.id}`} className={claseEnlace}>
-                    {seccion.nombre}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          )}
-        </li>
+        <Stack key={sistema.id} gap={2}>
+          <EnlaceMenu
+            to={`/${sistema.id}`}
+            etiqueta={sistema.nombre}
+            exacto
+            alNavegar={alNavegar}
+          />
+          {sistema.secciones.map((seccion) => (
+            <EnlaceMenu
+              key={seccion.id}
+              to={`/${sistema.id}/${seccion.id}`}
+              etiqueta={seccion.nombre}
+              sangria
+              alNavegar={alNavegar}
+            />
+          ))}
+        </Stack>
       ))}
-    </ul>
+    </Stack>
+  )
+}
+
+/** Opción del menú: NavLink de Mantine que navega con React Router y se marca si está activa. */
+function EnlaceMenu({
+  to,
+  etiqueta,
+  exacto = false,
+  sangria = false,
+  alNavegar,
+}: {
+  to: string
+  etiqueta: string
+  /** Activa solo en esa dirección exacta (no en sus sub-rutas). */
+  exacto?: boolean
+  sangria?: boolean
+  alNavegar: () => void
+}) {
+  const activo = useMatch({ path: to, end: exacto }) !== null
+
+  return (
+    <NavLink
+      component={Link}
+      to={to}
+      label={etiqueta}
+      active={activo}
+      aria-current={activo ? 'page' : undefined}
+      onClick={alNavegar}
+      pl={sangria ? 'xl' : undefined}
+      fw={activo ? 600 : undefined}
+    />
   )
 }
