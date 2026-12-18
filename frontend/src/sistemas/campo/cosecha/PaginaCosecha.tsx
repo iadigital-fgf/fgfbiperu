@@ -15,19 +15,22 @@ import {
 } from '@mantine/core'
 import {
   Award,
+  Boxes,
   CalendarArrowUp,
   Clock,
   FilterX,
   FlaskConical,
-  Layers,
+  Package,
   RefreshCw,
   Scale,
 } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { Cargando, MensajeError } from '@/core/ui/Estado'
 import {
+  formatearDecimal,
   formatearFecha,
   formatearHora,
+  formatearJabas,
   formatearKilos,
   formatearPorcentaje,
 } from '@/core/ui/formato'
@@ -49,7 +52,7 @@ import type { FiltrosKilos, ReporteKilos } from './tipos'
 import { useFiltrosCosecha } from './useFiltrosCosecha'
 import { useReporteCosecha, type Resultado } from './useReporteCosecha'
 
-/** Reporte de cosecha: kilos del período y los filtros elegidos (los dos viven en la URL). */
+/** Reporte de cosecha: kilos y jabas del período y filtros elegidos (ambos viven en la URL). */
 export function PaginaCosecha() {
   const [params, setParams] = useSearchParams()
   const pedido = leerPedido(params)
@@ -75,7 +78,7 @@ export function PaginaCosecha() {
     cambiarPedido({ tipo: pedido.tipo === 'personalizado' ? 'dia' : pedido.tipo, fecha })
 
   return (
-    <Pagina titulo="Cosecha" subtitulo="Kilos cosechados por etapa, módulo y lote.">
+    <Pagina titulo="Cosecha" subtitulo="Kilos y jabas cosechados por etapa, módulo y lote.">
       <Stack gap="md">
         <AvisoPrueba />
 
@@ -285,8 +288,18 @@ function TarjetasResumen({ reporte }: { reporte: ReporteKilos }) {
   const resumen = calcularResumenCosecha(reporte)
   const estiloTabular = { fontVariantNumeric: 'tabular-nums' } as const
 
+  const textoLiderSecundario = resumen.lider
+    ? [
+        formatearKilos(resumen.lider.kilos),
+        resumen.lider.jabas !== null ? formatearJabas(resumen.lider.jabas) : null,
+        formatearPorcentaje(resumen.lider.proporcion),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : 'Sin producción registrada'
+
   return (
-    <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+    <SimpleGrid cols={{ base: 1, xs: 2, lg: 4 }} spacing="md">
       <Paper
         withBorder
         shadow="xs"
@@ -295,39 +308,58 @@ function TarjetasResumen({ reporte }: { reporte: ReporteKilos }) {
       >
         <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
           <Text c="dimmed" size="xs" tt="uppercase" fw={600} lts={0.4}>
-            Total cosechado
+            Kilos cosechados
           </Text>
           <ThemeIcon variant="light" color="verde" size="md" radius="md">
             <Scale size={16} />
           </ThemeIcon>
         </Group>
-        <Title order={2} fz={{ base: 28, md: 34 }} c="verde.8" mt={6} style={estiloTabular}>
+        <Title order={2} fz={{ base: 26, md: 30 }} c="verde.8" mt={6} style={estiloTabular}>
           {formatearKilos(resumen.totalKilos)}
         </Title>
-        <Text size="xs" c="dimmed" mt={6}>
+        <Text size="xs" c="dimmed" mt={6} style={estiloTabular}>
           {resumen.diasEnRango === 1
-            ? 'Jornada única seleccionada'
-            : `${resumen.diasEnRango} días en el rango consultado`}
+            ? 'Kilos teóricos de la jornada'
+            : `Promedio: ${formatearKilos(resumen.promedioDiarioKilos)} / día (${resumen.diasEnRango} d)`}
         </Text>
       </Paper>
 
       <Paper withBorder shadow="xs" p="lg">
         <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
           <Text c="dimmed" size="xs" tt="uppercase" fw={600} lts={0.4}>
-            Ritmo y alcance
+            Jabas cosechadas
           </Text>
           <ThemeIcon variant="light" color="verde" size="md" radius="md">
-            <Layers size={16} />
+            <Package size={16} />
           </ThemeIcon>
         </Group>
-        <Title order={3} fz={{ base: 22, md: 26 }} mt={6} style={estiloTabular}>
-          {resumen.diasEnRango === 1
-            ? `${resumen.lotesConDatos} ${resumen.lotesConDatos === 1 ? 'lote activo' : 'lotes activos'}`
-            : `${formatearKilos(resumen.promedioDiarioKilos)} / día`}
+        <Title order={3} fz={{ base: 24, md: 28 }} mt={6} style={estiloTabular}>
+          {resumen.tieneJabas ? formatearJabas(resumen.totalJabas) : '—'}
+        </Title>
+        <Text size="xs" c="dimmed" mt={6} style={estiloTabular}>
+          {!resumen.tieneJabas
+            ? 'Disponible al unir rama de backend'
+            : resumen.diasEnRango === 1
+              ? 'Dato registrado en campo'
+              : `Promedio: ${formatearJabas(resumen.promedioDiarioJabas)} / día`}
+        </Text>
+      </Paper>
+
+      <Paper withBorder shadow="xs" p="lg">
+        <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+          <Text c="dimmed" size="xs" tt="uppercase" fw={600} lts={0.4}>
+            Kilos por jaba
+          </Text>
+          <ThemeIcon variant="light" color="verde" size="md" radius="md">
+            <Boxes size={16} />
+          </ThemeIcon>
+        </Group>
+        <Title order={3} fz={{ base: 24, md: 28 }} mt={6} style={estiloTabular}>
+          {resumen.kilosPorJaba !== null ? `${formatearDecimal(resumen.kilosPorJaba)} kg` : '—'}
         </Title>
         <Text size="xs" c="dimmed" mt={6}>
           {resumen.modulosConDatos} {resumen.modulosConDatos === 1 ? 'módulo' : 'módulos'} ·{' '}
-          {resumen.lotesConDatos} {resumen.lotesConDatos === 1 ? 'lote con cosecha' : 'lotes con cosecha'}
+          {resumen.lotesConDatos} {resumen.lotesConDatos === 1 ? 'lote activo' : 'lotes activos'}
         </Text>
       </Paper>
 
@@ -344,9 +376,7 @@ function TarjetasResumen({ reporte }: { reporte: ReporteKilos }) {
           {resumen.lider?.nombre ?? '—'}
         </Title>
         <Text size="xs" c="dimmed" mt={6} style={estiloTabular}>
-          {resumen.lider
-            ? `${formatearKilos(resumen.lider.kilos)} · ${formatearPorcentaje(resumen.lider.proporcion)} del total`
-            : 'Sin producción registrada'}
+          {textoLiderSecundario}
         </Text>
       </Paper>
     </SimpleGrid>

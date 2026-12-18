@@ -1,9 +1,15 @@
+import {
+  formatearJabas,
+  formatearKilos,
+  formatearKilosPorJaba,
+} from '@/core/ui/formato'
 import type { BarraDato } from '@/core/ui/GraficoBarras'
 import type { NodoJerarquia } from '@/core/ui/TablaJerarquica'
 import { hayFiltros, SIN_FILTROS } from './filtros'
 import type { FiltrosKilos, ReporteKilos } from './tipos'
 
 export type Nivel = 'etapa' | 'modulo' | 'lote'
+export type MetricaCosecha = 'kilos' | 'jabas'
 
 export interface BarraCosecha extends BarraDato {
   filtroDestino: FiltrosKilos | null
@@ -41,16 +47,36 @@ export function textoAccionNivel(nivel: Nivel): string {
   return 'Clic para filtrar este lote'
 }
 
-/** Arma las barras del nivel elegido junto con el filtro al que navega cada barra al hacer clic. */
-export function armarBarrasCosecha(reporte: ReporteKilos, nivel: Nivel): BarraCosecha[] {
+function lineasSecundariasTooltip(
+  kilos: number,
+  jabas: number | undefined,
+  metrica: MetricaCosecha,
+): string[] | undefined {
+  if (typeof jabas !== 'number') return undefined
+  const ratio = jabas > 0 ? ` · ${formatearKilosPorJaba(kilos, jabas)}` : ''
+  if (metrica === 'kilos') {
+    return [`${formatearJabas(jabas)}${ratio}`]
+  }
+  return [`${formatearKilos(kilos)}${ratio}`]
+}
+
+/** Arma las barras del nivel y métrica elegidos junto con el filtro de drill-down. */
+export function armarBarrasCosecha(
+  reporte: ReporteKilos,
+  nivel: Nivel,
+  metrica: MetricaCosecha = 'kilos',
+): BarraCosecha[] {
   const { filtros } = reporte
+  const elegirValor = (kilos: number, jabas?: number) =>
+    metrica === 'jabas' ? (jabas ?? 0) : kilos
 
   if (nivel === 'etapa') {
     return reporte.por_etapa.map((f) => {
       const clicable = f.etapa !== null
       return {
         etiqueta: nombreEtapa(f.etapa),
-        valor: f.kilos,
+        valor: elegirValor(f.kilos, f.jabas),
+        lineasTooltip: lineasSecundariasTooltip(f.kilos, f.jabas, metrica),
         clicable,
         filtroDestino: clicable ? { etapa: f.etapa, modulo: null, lote: null } : null,
         nivelSiguiente: clicable ? 'modulo' : null,
@@ -63,7 +89,8 @@ export function armarBarrasCosecha(reporte: ReporteKilos, nivel: Nivel): BarraCo
       const clicable = f.modulo !== null
       return {
         etiqueta: nombreModulo(f.modulo),
-        valor: f.kilos,
+        valor: elegirValor(f.kilos, f.jabas),
+        lineasTooltip: lineasSecundariasTooltip(f.kilos, f.jabas, metrica),
         clicable,
         filtroDestino: clicable
           ? { etapa: f.etapa ?? filtros.etapa, modulo: f.modulo, lote: null }
@@ -82,7 +109,8 @@ export function armarBarrasCosecha(reporte: ReporteKilos, nivel: Nivel): BarraCo
         : `${nombreModulo(f.modulo)} · ${nombreLote(f.lote)}`
     return {
       etiqueta,
-      valor: f.kilos,
+      valor: elegirValor(f.kilos, f.jabas),
+      lineasTooltip: lineasSecundariasTooltip(f.kilos, f.jabas, metrica),
       clicable,
       filtroDestino: clicable
         ? {
@@ -137,12 +165,21 @@ export function armarMigasCosecha(filtros: FiltrosKilos): MigaCosecha[] {
   return migas
 }
 
-/** Arma el árbol etapa → módulo → lote con los subtotales que ya calculó el backend. */
+function extrasFila(kilos: number, jabas?: number): Record<string, number> | undefined {
+  if (typeof jabas !== 'number') return undefined
+  return {
+    jabas,
+    kgPorJaba: jabas > 0 ? kilos / jabas : 0,
+  }
+}
+
+/** Arma el árbol etapa → módulo → lote con los subtotales de kilos y jabas del backend. */
 export function armarArbolCosecha(reporte: ReporteKilos): NodoJerarquia[] {
   return reporte.por_etapa.map((e) => ({
     clave: JSON.stringify([e.etapa]),
     nombre: nombreEtapa(e.etapa),
     valor: e.kilos,
+    extras: extrasFila(e.kilos, e.jabas),
     esVacio: e.etapa === null,
     hijos: reporte.por_modulo
       .filter((m) => m.etapa === e.etapa)
@@ -150,6 +187,7 @@ export function armarArbolCosecha(reporte: ReporteKilos): NodoJerarquia[] {
         clave: JSON.stringify([e.etapa, m.modulo]),
         nombre: nombreModulo(m.modulo),
         valor: m.kilos,
+        extras: extrasFila(m.kilos, m.jabas),
         esVacio: m.modulo === null,
         hijos: reporte.por_lote
           .filter((l) => l.etapa === e.etapa && l.modulo === m.modulo)
@@ -157,6 +195,7 @@ export function armarArbolCosecha(reporte: ReporteKilos): NodoJerarquia[] {
             clave: JSON.stringify([e.etapa, m.modulo, l.lote]),
             nombre: nombreLote(l.lote),
             valor: l.kilos,
+            extras: extrasFila(l.kilos, l.jabas),
             esVacio: l.lote === null,
           })),
       })),

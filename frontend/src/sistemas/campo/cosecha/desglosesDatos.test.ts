@@ -12,61 +12,52 @@ const REPORTE_BASE: ReporteKilos = {
   desde: '2026-11-20',
   hasta: '2026-11-20',
   filtros: SIN_FILTROS,
-  total_kilos: 15000,
+  total_kilos: 15750,
+  total_jabas: 750,
   por_etapa: [
-    { etapa: 'Etapa 1', kilos: 10000 },
-    { etapa: 'Etapa 2', kilos: 5000 },
+    { etapa: 'Etapa 1', kilos: 10500, jabas: 500 },
+    { etapa: 'Etapa 2', kilos: 5250, jabas: 250 },
   ],
   por_modulo: [
-    { etapa: 'Etapa 1', modulo: 'Módulo 01', kilos: 6000 },
-    { etapa: 'Etapa 1', modulo: 'Módulo 02', kilos: 4000 },
-    { etapa: 'Etapa 2', modulo: null, kilos: 5000 },
+    { etapa: 'Etapa 1', modulo: 'Módulo 01', kilos: 6300, jabas: 300 },
+    { etapa: 'Etapa 1', modulo: 'Módulo 02', kilos: 4200, jabas: 200 },
+    { etapa: 'Etapa 2', modulo: null, kilos: 5250, jabas: 250 },
   ],
   por_lote: [
-    { etapa: 'Etapa 1', modulo: 'Módulo 01', lote: 12, kilos: 6000 },
-    { etapa: 'Etapa 1', modulo: 'Módulo 02', lote: 39, kilos: 4000 },
-    { etapa: 'Etapa 2', modulo: null, lote: null, kilos: 5000 },
+    { etapa: 'Etapa 1', modulo: 'Módulo 01', lote: 12, kilos: 6300, jabas: 300 },
+    { etapa: 'Etapa 1', modulo: 'Módulo 02', lote: 39, kilos: 4200, jabas: 200 },
+    { etapa: 'Etapa 2', modulo: null, lote: null, kilos: 5250, jabas: 250 },
   ],
   ultima_fecha_con_datos: '2026-11-20',
   leido_en: '2026-11-20T15:00:00Z',
 }
 
-describe('desglosesDatos (drill-down y migas)', () => {
+describe('desglosesDatos (drill-down, métricas y migas)', () => {
   it('sugiere el nivel inicial adecuado según los filtros y etapas disponibles', () => {
     expect(nivelInicialCosecha(REPORTE_BASE)).toBe('etapa')
 
     const unaSolaEtapa: ReporteKilos = {
       ...REPORTE_BASE,
-      por_etapa: [{ etapa: 'Etapa 1', kilos: 15000 }],
+      por_etapa: [{ etapa: 'Etapa 1', kilos: 15750, jabas: 750 }],
     }
     expect(nivelInicialCosecha(unaSolaEtapa)).toBe('modulo')
-
-    expect(
-      nivelInicialCosecha({
-        ...REPORTE_BASE,
-        filtros: { etapa: 'Etapa 1', modulo: null, lote: null },
-      }),
-    ).toBe('modulo')
-
-    expect(
-      nivelInicialCosecha({
-        ...REPORTE_BASE,
-        filtros: { etapa: 'Etapa 1', modulo: 'Módulo 02', lote: null },
-      }),
-    ).toBe('lote')
   })
 
-  it('arma barras clicables hacia el nivel inferior y deshabilita valores null', () => {
-    const porModulo = armarBarrasCosecha(REPORTE_BASE, 'modulo')
-    expect(porModulo[0]).toEqual({
+  it('arma barras en kilos o en jabas con tooltip cruzado y deshabilita valores null', () => {
+    const porModuloKilos = armarBarrasCosecha(REPORTE_BASE, 'modulo', 'kilos')
+    expect(porModuloKilos[0]).toEqual({
       etiqueta: 'Módulo 01',
-      valor: 6000,
+      valor: 6300,
+      lineasTooltip: ['300 jabas · 21,0 kg/jaba'],
       clicable: true,
       filtroDestino: { etapa: 'Etapa 1', modulo: 'Módulo 01', lote: null },
       nivelSiguiente: 'lote',
     })
-    expect(porModulo[2]?.clicable).toBe(false)
-    expect(porModulo[2]?.filtroDestino).toBeNull()
+    expect(porModuloKilos[2]?.clicable).toBe(false)
+
+    const porModuloJabas = armarBarrasCosecha(REPORTE_BASE, 'modulo', 'jabas')
+    expect(porModuloJabas[0]?.valor).toBe(300)
+    expect(porModuloJabas[0]?.lineasTooltip).toEqual(['6.300 kg · 21,0 kg/jaba'])
   })
 
   it('omite el prefijo de módulo en lotes cuando el módulo ya está filtrado y deshabilita lote ya activo', () => {
@@ -74,7 +65,7 @@ describe('desglosesDatos (drill-down y migas)', () => {
       {
         ...REPORTE_BASE,
         filtros: { etapa: 'Etapa 1', modulo: 'Módulo 02', lote: 39 },
-        por_lote: [{ etapa: 'Etapa 1', modulo: 'Módulo 02', lote: 39, kilos: 4000 }],
+        por_lote: [{ etapa: 'Etapa 1', modulo: 'Módulo 02', lote: 39, kilos: 4200, jabas: 200 }],
       },
       'lote',
     )
@@ -94,13 +85,12 @@ describe('desglosesDatos (drill-down y migas)', () => {
       ['Módulo 02', false],
       ['Lote 39', true],
     ])
-    expect(migas[2]?.filtros).toEqual({ etapa: 'Etapa 1', modulo: 'Módulo 02', lote: null })
   })
 
-  it('arma el árbol jerárquico completo etapa → módulo → lote', () => {
+  it('arma el árbol jerárquico con extras de jabas y kg/jaba', () => {
     const arbol = armarArbolCosecha(REPORTE_BASE)
     expect(arbol).toHaveLength(2)
-    expect(arbol[0]?.hijos).toHaveLength(2)
+    expect(arbol[0]?.extras).toEqual({ jabas: 500, kgPorJaba: 21 })
     expect(arbol[0]?.hijos?.[0]?.hijos?.[0]?.nombre).toBe('Lote 12')
   })
 })

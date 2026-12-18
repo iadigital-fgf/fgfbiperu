@@ -9,25 +9,27 @@ import {
   Title,
 } from '@mantine/core'
 import { ChevronRight, MousePointerClick } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ControlGrafico } from '@/core/ui/echartsMotor'
+import { formatearDecimal, formatearNumero } from '@/core/ui/formato'
 import { GraficoBarras } from '@/core/ui/GraficoBarras'
 import { BotonDescargarGrafico } from '@/core/ui/LienzoGrafico'
-import { TablaJerarquica } from '@/core/ui/TablaJerarquica'
+import { TablaJerarquica, type DefinicionColumnaExtra } from '@/core/ui/TablaJerarquica'
 import {
   armarArbolCosecha,
   armarBarrasCosecha,
   armarMigasCosecha,
   nivelInicialCosecha,
   textoAccionNivel,
+  type MetricaCosecha,
   type Nivel,
 } from './desglosesDatos'
 import { completarPadres } from './filtros'
 import type { Filtros, FiltrosKilos, ReporteKilos } from './tipos'
 
 /**
- * Desglose de los kilos: gráfico interactivo de barras (con drill-down por clic, migas
- * de pan, selector de nivel y descarga PNG) y tabla jerárquica etapa → módulo → lote.
+ * Desglose de kilos y jabas: gráfico interactivo de barras (con selector Kilos/Jabas,
+ * drill-down por clic, migas de pan y descarga PNG) y tabla jerárquica completa.
  */
 export function Desgloses({
   reporte,
@@ -39,6 +41,7 @@ export function Desgloses({
   alCambiarFiltros: (nuevos: FiltrosKilos) => void
 }) {
   const nivelInicial = nivelInicialCosecha(reporte)
+  const tieneJabas = typeof reporte.total_jabas === 'number'
   const claveFiltros = JSON.stringify([
     reporte.filtros.etapa,
     reporte.filtros.modulo,
@@ -50,6 +53,32 @@ export function Desgloses({
     alCambiarFiltros(catalogo ? completarPadres(catalogo, destino) : destino)
   }
 
+  const columnasTabla = useMemo<DefinicionColumnaExtra[]>(() => {
+    if (!tieneJabas) return []
+    const totalJabas = reporte.total_jabas ?? 0
+    return [
+      {
+        id: 'jabas',
+        etiqueta: 'Jabas',
+        posicion: 'antes',
+        ordenable: true,
+        formatear: (nodo) => formatearNumero(nodo.extras?.jabas ?? 0),
+        pie: formatearNumero(totalJabas),
+      },
+      {
+        id: 'kgPorJaba',
+        etiqueta: 'kg / jaba',
+        posicion: 'despues',
+        ordenable: true,
+        formatear: (nodo) => {
+          const jabas = nodo.extras?.jabas ?? 0
+          return jabas > 0 ? formatearDecimal(nodo.valor / jabas) : '—'
+        },
+        pie: totalJabas > 0 ? formatearDecimal(reporte.total_kilos / totalJabas) : '—',
+      },
+    ]
+  }, [tieneJabas, reporte.total_jabas, reporte.total_kilos])
+
   return (
     <Stack gap="md">
       {/* La key sincroniza el nivel sugerido cada vez que cambian los filtros en la URL. */}
@@ -57,6 +86,7 @@ export function Desgloses({
         key={claveFiltros}
         reporte={reporte}
         nivelInicial={nivelInicial}
+        tieneJabas={tieneJabas}
         alFiltrar={aplicarFiltro}
       />
       <Paper withBorder shadow="xs" p="lg">
@@ -68,6 +98,7 @@ export function Desgloses({
           total={reporte.total_kilos}
           unidad="kg"
           etiquetaValor="Kilos"
+          columnasExtra={columnasTabla}
         />
       </Paper>
     </Stack>
@@ -77,30 +108,53 @@ export function Desgloses({
 function GraficoPorNivel({
   reporte,
   nivelInicial,
+  tieneJabas,
   alFiltrar,
 }: {
   reporte: ReporteKilos
   nivelInicial: Nivel
+  tieneJabas: boolean
   alFiltrar: (destino: FiltrosKilos) => void
 }) {
   const [nivel, setNivel] = useState<Nivel>(nivelInicial)
+  const [metrica, setMetrica] = useState<MetricaCosecha>('kilos')
   const graficoRef = useRef<ControlGrafico | null>(null)
 
-  const datos = armarBarrasCosecha(reporte, nivel)
+  const metricaActiva: MetricaCosecha = tieneJabas ? metrica : 'kilos'
+  const datos = armarBarrasCosecha(reporte, nivel, metricaActiva)
   const migas = armarMigasCosecha(reporte.filtros)
   const hayClicables = datos.some((d) => d.clicable)
-  const nombreArchivo = `cosecha-${nivel}-${reporte.desde}-${reporte.hasta}`
+  const nombreArchivo = `cosecha-${metricaActiva}-${nivel}-${reporte.desde}-${reporte.hasta}`
+
+  const totalReferencia =
+    metricaActiva === 'jabas' ? (reporte.total_jabas ?? 0) : reporte.total_kilos
+  const unidadActiva = metricaActiva === 'jabas' ? 'jabas' : 'kg'
 
   return (
     <Paper withBorder shadow="xs" p="lg">
       <Group justify="space-between" gap="sm" mb="xs" wrap="wrap">
-        <Title order={2} size="h4" id="kilos-por">
-          Kilos por
-        </Title>
+        <Group gap="xs" wrap="wrap">
+          <Title order={2} size="h4" id="cosecha-grafico-titulo">
+            {metricaActiva === 'jabas' ? 'Jabas por' : 'Kilos por'}
+          </Title>
+          {tieneJabas && (
+            <SegmentedControl
+              size="xs"
+              aria-label="Métrica del gráfico"
+              data={[
+                { value: 'kilos', label: 'Kilos' },
+                { value: 'jabas', label: 'Jabas' },
+              ]}
+              value={metricaActiva}
+              onChange={(v) => setMetrica(v as MetricaCosecha)}
+            />
+          )}
+        </Group>
+
         <Group gap="xs" wrap="nowrap">
           <SegmentedControl
             size="sm"
-            aria-labelledby="kilos-por"
+            aria-labelledby="cosecha-grafico-titulo"
             data={[
               { value: 'etapa', label: 'Etapa' },
               { value: 'modulo', label: 'Módulo' },
@@ -146,8 +200,8 @@ function GraficoPorNivel({
       <GraficoBarras
         ref={graficoRef}
         datos={datos}
-        unidad="kg"
-        total={reporte.total_kilos}
+        unidad={unidadActiva}
+        total={totalReferencia}
         anchoEtiquetas={nivel === 'lote' && reporte.filtros.modulo === null ? 155 : 115}
         textoAccionClick={textoAccionNivel(nivel)}
         alClickBarra={(indice) => {

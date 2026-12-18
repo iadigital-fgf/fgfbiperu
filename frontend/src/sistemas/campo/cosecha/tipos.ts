@@ -40,12 +40,14 @@ export interface Filtros {
 export interface KilosEtapa {
   etapa: string | null
   kilos: number
+  jabas?: number
 }
 
 export interface KilosModulo {
   etapa: string | null
   modulo: string | null
   kilos: number
+  jabas?: number
 }
 
 export interface KilosLote {
@@ -53,13 +55,16 @@ export interface KilosLote {
   modulo: string | null
   lote: number | null
   kilos: number
+  jabas?: number
 }
 
 export interface ReporteKilos {
   desde: string
   hasta: string
   filtros: FiltrosKilos
+  /** Kilos teóricos (jabas × peso fijo por jaba); las jabas son el dato registrado. */
   total_kilos: number
+  total_jabas?: number
   por_etapa: KilosEtapa[]
   por_modulo: KilosModulo[]
   por_lote: KilosLote[]

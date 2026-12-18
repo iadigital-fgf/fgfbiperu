@@ -24,19 +24,20 @@ import {
   clavesConHijos,
   ordenarNodosJerarquia,
   type ColumnaOrden,
+  type DefinicionColumnaExtra,
   type NodoJerarquia,
   type OrdenTabla,
 } from './tablaJerarquicaOrden'
 
-export type { NodoJerarquia } from './tablaJerarquicaOrden'
+export type { DefinicionColumnaExtra, NodoJerarquia } from './tablaJerarquicaOrden'
 
 const SANGRIA_PX = 22
 const ESTILO_NUMERO = { fontVariantNumeric: 'tabular-nums' } as const
 
 /**
  * Una sola tabla para toda la jerarquía: cada fila con hijos es un subtotal que se
- * abre o se cierra, permite ordenar por nombre o valor respetando los niveles, y
- * muestra la participación `%` con barra de progreso inline.
+ * abre o se cierra, soporta columnas numéricas adicionales (p. ej. Jabas y kg/jaba),
+ * permite ordenar por columnas respetando los niveles y muestra `%` con barra inline.
  */
 export function TablaJerarquica({
   nodos,
@@ -44,22 +45,34 @@ export function TablaJerarquica({
   unidad,
   etiquetaValor,
   etiquetaNombre = 'Nivel',
+  columnasExtra = [],
 }: {
   nodos: readonly NodoJerarquia[]
   /** Total del que cada fila es una parte (para el %). */
   total: number
-  /** Unidad de los valores, p. ej. "kg". */
+  /** Unidad de los valores principales, p. ej. "kg". */
   unidad: string
-  /** Encabezado de la columna de valores, p. ej. "Kilos". */
+  /** Encabezado de la columna de valores principales, p. ej. "Kilos". */
   etiquetaValor: string
   /** Encabezado de la primera columna, p. ej. "Nivel" o "Ubicación". */
   etiquetaNombre?: string
+  /** Columnas numéricas auxiliares opcionales (antes o después de la columna principal). */
+  columnasExtra?: readonly DefinicionColumnaExtra[]
 }) {
   const [cerrados, setCerrados] = useState<ReadonlySet<string>>(new Set())
   const [orden, setOrden] = useState<OrdenTabla | null>(null)
 
   const nodosOrdenados = useMemo(() => ordenarNodosJerarquia(nodos, orden), [nodos, orden])
   const conHijos = useMemo(() => clavesConHijos(nodos), [nodos])
+
+  const columnasAntes = useMemo(
+    () => columnasExtra.filter((c) => (c.posicion ?? 'antes') === 'antes'),
+    [columnasExtra],
+  )
+  const columnasDespues = useMemo(
+    () => columnasExtra.filter((c) => c.posicion === 'despues'),
+    [columnasExtra],
+  )
 
   const conUnidad = (valor: number) => `${formatearNumero(valor)} ${unidad}`
   const parteTexto = (valor: number) => (total > 0 ? formatearPorcentaje(valor / total) : '—')
@@ -83,6 +96,7 @@ export function TablaJerarquica({
     const abierto = !cerrados.has(nodo.clave)
     const pct = porcentajeBarra(nodo.valor)
     const colorBarra = nivel === 0 ? 'verde.7' : nivel === 1 ? 'verde.5' : 'verde.4'
+    const pesoTexto = tieneHijos ? (nivel === 0 ? 600 : 500) : undefined
 
     filas.push(
       <Table.Tr key={nodo.clave} bg={nivel === 0 && tieneHijos ? 'gray.0' : undefined}>
@@ -103,21 +117,34 @@ export function TablaJerarquica({
               // Mismo ancho que el botón, para que los nombres queden alineados.
               <Box component="span" w={22} style={{ flex: 'none' }} aria-hidden />
             )}
-            <Text
-              span
-              size="sm"
-              fw={tieneHijos ? (nivel === 0 ? 600 : 500) : undefined}
-              c={nodo.esVacio ? 'dimmed' : undefined}
-            >
+            <Text span size="sm" fw={pesoTexto} c={nodo.esVacio ? 'dimmed' : undefined}>
               {nodo.nombre}
             </Text>
           </Group>
         </Table.Td>
-        <Table.Td ta="right" fw={tieneHijos ? 600 : undefined} style={ESTILO_NUMERO}>
-          <Text span size="sm" fw={tieneHijos ? (nivel === 0 ? 600 : 500) : undefined}>
+
+        {columnasAntes.map((col) => (
+          <Table.Td key={col.id} ta="right" style={ESTILO_NUMERO}>
+            <Text span size="sm" fw={pesoTexto}>
+              {col.formatear(nodo)}
+            </Text>
+          </Table.Td>
+        ))}
+
+        <Table.Td ta="right" style={ESTILO_NUMERO}>
+          <Text span size="sm" fw={pesoTexto}>
             {conUnidad(nodo.valor)}
           </Text>
         </Table.Td>
+
+        {columnasDespues.map((col) => (
+          <Table.Td key={col.id} ta="right" c="dimmed" style={ESTILO_NUMERO}>
+            <Text span size="sm">
+              {col.formatear(nodo)}
+            </Text>
+          </Table.Td>
+        ))}
+
         <Table.Td miw={150} w={200}>
           <Group gap="xs" wrap="nowrap" justify="flex-end">
             <Box visibleFrom="xs" style={{ flex: 1 }} miw={56}>
@@ -129,14 +156,7 @@ export function TablaJerarquica({
                 aria-hidden
               />
             </Box>
-            <Text
-              span
-              size="sm"
-              c="dimmed"
-              ta="right"
-              miw={52}
-              style={ESTILO_NUMERO}
-            >
+            <Text span size="sm" c="dimmed" ta="right" miw={52} style={ESTILO_NUMERO}>
               {parteTexto(nodo.valor)}
             </Text>
           </Group>
@@ -179,18 +199,13 @@ export function TablaJerarquica({
           <span />
         )}
         {orden && (
-          <Button
-            variant="subtle"
-            color="gray"
-            size="compact-xs"
-            onClick={() => setOrden(null)}
-          >
+          <Button variant="subtle" color="gray" size="compact-xs" onClick={() => setOrden(null)}>
             Restablecer orden
           </Button>
         )}
       </Group>
 
-      <Table.ScrollContainer minWidth={340}>
+      <Table.ScrollContainer minWidth={columnasExtra.length > 0 ? 520 : 340}>
         <Table highlightOnHover verticalSpacing="xs">
           <Table.Thead>
             <Table.Tr>
@@ -200,6 +215,22 @@ export function TablaJerarquica({
                 orden={orden}
                 alOrdenar={cambiarOrden}
               />
+              {columnasAntes.map((col) =>
+                col.ordenable ? (
+                  <EncabezadoOrdenable
+                    key={col.id}
+                    etiqueta={col.etiqueta}
+                    columna={`extra:${col.id}`}
+                    orden={orden}
+                    alinearDerecha
+                    alOrdenar={cambiarOrden}
+                  />
+                ) : (
+                  <Table.Th key={col.id} ta="right">
+                    {col.etiqueta}
+                  </Table.Th>
+                ),
+              )}
               <EncabezadoOrdenable
                 etiqueta={etiquetaValor}
                 columna="valor"
@@ -207,6 +238,22 @@ export function TablaJerarquica({
                 alinearDerecha
                 alOrdenar={cambiarOrden}
               />
+              {columnasDespues.map((col) =>
+                col.ordenable ? (
+                  <EncabezadoOrdenable
+                    key={col.id}
+                    etiqueta={col.etiqueta}
+                    columna={`extra:${col.id}`}
+                    orden={orden}
+                    alinearDerecha
+                    alOrdenar={cambiarOrden}
+                  />
+                ) : (
+                  <Table.Th key={col.id} ta="right">
+                    {col.etiqueta}
+                  </Table.Th>
+                ),
+              )}
               <EncabezadoOrdenable
                 etiqueta="Participación"
                 columna="valor"
@@ -220,9 +267,19 @@ export function TablaJerarquica({
           <Table.Tfoot>
             <Table.Tr>
               <Table.Th>Total</Table.Th>
+              {columnasAntes.map((col) => (
+                <Table.Th key={col.id} ta="right" style={ESTILO_NUMERO}>
+                  {col.pie}
+                </Table.Th>
+              ))}
               <Table.Th ta="right" style={ESTILO_NUMERO}>
                 {conUnidad(total)}
               </Table.Th>
+              {columnasDespues.map((col) => (
+                <Table.Th key={col.id} ta="right" c="dimmed" style={ESTILO_NUMERO}>
+                  {col.pie}
+                </Table.Th>
+              ))}
               <Table.Th ta="right" c="dimmed" style={ESTILO_NUMERO}>
                 {parteTexto(total)}
               </Table.Th>

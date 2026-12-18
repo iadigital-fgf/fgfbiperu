@@ -1,21 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatearDecimal,
   formatearFecha,
   formatearHora,
+  formatearJabas,
   formatearKilos,
+  formatearKilosPorJaba,
   formatearNumero,
   formatearPorcentaje,
 } from './formato'
 
 describe('formato', () => {
-  it('formatea números enteros con separador de miles en es-AR', () => {
+  it('formatea números enteros y con un decimal en es-AR', () => {
     expect(formatearNumero(0)).toBe('0')
     expect(formatearNumero(1234)).toBe('1.234')
     expect(formatearNumero(38934.4)).toBe('38.934')
+    expect(formatearDecimal(21)).toBe('21,0')
+    expect(formatearDecimal(21.36)).toBe('21,4')
   })
 
-  it('formatea kilos agregando la unidad', () => {
+  it('formatea kilos, jabas y cociente kg/jaba protegiendo división por cero', () => {
     expect(formatearKilos(38934)).toBe('38.934 kg')
+    expect(formatearJabas(1854)).toBe('1.854 jabas')
+    expect(formatearJabas(1)).toBe('1 jaba')
+    expect(formatearKilosPorJaba(38934, 1854)).toBe('21,0 kg/jaba')
+    expect(formatearKilosPorJaba(0, 0)).toBe('—')
   })
 
   it('formatea porcentajes con hasta un decimal', () => {

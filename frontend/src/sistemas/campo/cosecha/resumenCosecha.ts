@@ -5,13 +5,19 @@ export interface LiderCosecha {
   etiquetaCategoria: 'Módulo principal' | 'Lote principal'
   nombre: string
   kilos: number
+  jabas: number | null
   proporcion: number
 }
 
 export interface ResumenEjecutivoCosecha {
   totalKilos: number
+  tieneJabas: boolean
+  totalJabas: number
+  /** Cociente calculado después de sumar (`total_kilos / total_jabas`), o null si jabas = 0. */
+  kilosPorJaba: number | null
   diasEnRango: number
   promedioDiarioKilos: number
+  promedioDiarioJabas: number
   modulosConDatos: number
   lotesConDatos: number
   lider: LiderCosecha | null
@@ -31,16 +37,23 @@ export function calcularDiasInclusivos(desdeIso: string, hastaIso: string): numb
   return Math.max(1, difDias)
 }
 
-/** Resume los indicadores ejecutivos del período a partir del `ReporteKilos` actual. */
+/** Resume los indicadores ejecutivos (kilos, jabas, kg/jaba y alcance) a partir del reporte. */
 export function calcularResumenCosecha(reporte: ReporteKilos): ResumenEjecutivoCosecha {
   const diasEnRango = calcularDiasInclusivos(reporte.desde, reporte.hasta)
+  const tieneJabas = typeof reporte.total_jabas === 'number'
+  const totalJabas = reporte.total_jabas ?? 0
+  const kilosPorJaba = tieneJabas && totalJabas > 0 ? reporte.total_kilos / totalJabas : null
+
   const promedioDiarioKilos = reporte.total_kilos / diasEnRango
+  const promedioDiarioJabas = totalJabas / diasEnRango
 
   const modulosConDatos = new Set(
-    reporte.por_modulo.filter((m) => m.kilos > 0).map((m) => m.modulo ?? '__sin_modulo__'),
+    reporte.por_modulo
+      .filter((m) => m.kilos > 0 || (m.jabas ?? 0) > 0)
+      .map((m) => m.modulo ?? '__sin_modulo__'),
   ).size
 
-  const lotesConDatos = reporte.por_lote.filter((l) => l.kilos > 0).length
+  const lotesConDatos = reporte.por_lote.filter((l) => l.kilos > 0 || (l.jabas ?? 0) > 0).length
 
   let lider: LiderCosecha | null = null
   if (reporte.total_kilos > 0) {
@@ -51,6 +64,7 @@ export function calcularResumenCosecha(reporte: ReporteKilos): ResumenEjecutivoC
         etiquetaCategoria: 'Lote principal',
         nombre: nombreLote(mejorLote.lote),
         kilos: mejorLote.kilos,
+        jabas: mejorLote.jabas ?? null,
         proporcion: mejorLote.kilos / reporte.total_kilos,
       }
     } else if (reporte.por_modulo.length > 0) {
@@ -59,6 +73,7 @@ export function calcularResumenCosecha(reporte: ReporteKilos): ResumenEjecutivoC
         etiquetaCategoria: 'Módulo principal',
         nombre: nombreModulo(mejorModulo.modulo),
         kilos: mejorModulo.kilos,
+        jabas: mejorModulo.jabas ?? null,
         proporcion: mejorModulo.kilos / reporte.total_kilos,
       }
     }
@@ -66,8 +81,12 @@ export function calcularResumenCosecha(reporte: ReporteKilos): ResumenEjecutivoC
 
   return {
     totalKilos: reporte.total_kilos,
+    tieneJabas,
+    totalJabas,
+    kilosPorJaba,
     diasEnRango,
     promedioDiarioKilos,
+    promedioDiarioJabas,
     modulosConDatos,
     lotesConDatos,
     lider,

@@ -12,7 +12,7 @@ export const campo: SistemaFrontend = {
     {
       id: 'cosecha',
       nombre: 'Cosecha',
-      descripcion: 'Kilos cosechados por etapa, módulo y lote.',
+      descripcion: 'Kilos y jabas cosechados por etapa, módulo y lote.',
     },
   ],
   cargar: () => import('./Rutas'),

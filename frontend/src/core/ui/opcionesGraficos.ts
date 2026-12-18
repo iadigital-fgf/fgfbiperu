@@ -5,6 +5,8 @@ import { COLORES_GRAFICO, FUENTE_GRAFICO } from './tema'
 export interface BarraDato {
   etiqueta: string
   valor: number
+  /** Líneas informativas secundarias para el tooltip (p. ej. "398 jabas · 21,0 kg/jaba"). */
+  lineasTooltip?: readonly string[]
   /** Si esta barra permite profundizar (drill-down) al hacer clic. */
   clicable?: boolean
 }
@@ -70,6 +72,13 @@ export function armarOpcionBarras(
           `<div style="font-weight:600;margin-bottom:4px">${escaparHtml(fila.etiqueta)}</div>`,
           `<div><strong>${escaparHtml(conUnidad(fila.valor))}</strong></div>`,
         ]
+        if (fila.lineasTooltip?.length) {
+          for (const linea of fila.lineasTooltip) {
+            partes.push(
+              `<div style="color:${COLORES_GRAFICO.textoTenue};font-size:12px">${escaparHtml(linea)}</div>`,
+            )
+          }
+        }
         if (total && total > 0) {
           const proporcion = fila.valor / total
           partes.push(
