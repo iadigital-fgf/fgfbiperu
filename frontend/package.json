@@ -7,19 +7,21 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint && node scripts/verificar-segmentacion.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@mantine/charts": "^9.9.1",
     "@mantine/core": "^9.9.1",
     "@mantine/dates": "^9.9.1",
     "@mantine/hooks": "^9.9.1",
+    "@tanstack/react-query": "^5.108.7",
     "dayjs": "^1.11.23",
+    "echarts": "^6.1.0",
+    "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-is": "^19.3.1",
-    "react-router": "^8.5.3",
-    "recharts": "^3.11.3"
+    "react-router": "^8.5.3"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
@@ -31,6 +33,7 @@
     "postcss-preset-mantine": "^1.18.0",
     "postcss-simple-vars": "^7.0.1",
     "typescript": "~7.0.2",
-    "vite": "^8.3.5"
+    "vite": "^8.3.5",
+    "vitest": "^5.1.2"
   }
 }

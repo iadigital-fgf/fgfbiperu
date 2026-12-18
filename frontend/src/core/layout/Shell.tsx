@@ -1,18 +1,33 @@
 import {
+  ActionIcon,
   Anchor,
   AppShell,
   Avatar,
+  Badge,
+  Box,
   Burger,
   Button,
+  Collapse,
+  Divider,
   Group,
   NavLink,
   Stack,
   Text,
 } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
+import {
+  BarChart3,
+  ChevronDown,
+  ChevronRight,
+  FileBarChart2,
+  Home,
+  Layers,
+  LogOut,
+} from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Link, Outlet, useMatch } from 'react-router'
 import { useSesion, useUsuario } from '@/core/auth/sesionContexto'
-import { useMenu } from './menuContexto'
+import { useMenu, type MenuSistemaVista } from './menuContexto'
 
 /**
  * Estructura común del portal: barra superior, menú lateral y el contenido de
@@ -24,7 +39,7 @@ export function Shell() {
   return (
     <AppShell
       header={{ height: 56 }}
-      navbar={{ width: 248, breakpoint: 'md', collapsed: { mobile: !menuAbierto } }}
+      navbar={{ width: 256, breakpoint: 'md', collapsed: { mobile: !menuAbierto } }}
       padding="lg"
     >
       <AppShell.Header bg="verde.7" c="white" withBorder={false}>
@@ -40,7 +55,10 @@ export function Shell() {
             aria-controls="menu-principal"
           />
           <Anchor component={Link} to="/" c="white" fw={600} underline="never">
-            Centro de Reportería
+            <Group gap={8} wrap="nowrap">
+              <BarChart3 size={20} aria-hidden />
+              <span>Centro de Reportería</span>
+            </Group>
           </Anchor>
           <MenuUsuario />
         </Group>
@@ -85,6 +103,7 @@ function MenuUsuario() {
         color="white"
         size="xs"
         flex="none"
+        leftSection={<LogOut size={14} />}
         onClick={() => void cerrarSesion()}
       >
         Salir
@@ -106,27 +125,89 @@ function MenuSistemas({ alNavegar }: { alNavegar: () => void }) {
   if (menu.sistemas.length === 0) return nota('No tenés sistemas habilitados.')
 
   return (
-    <Stack gap={2}>
-      <EnlaceMenu to="/" etiqueta="Inicio" exacto alNavegar={alNavegar} />
+    <Stack gap={4}>
+      <EnlaceMenu
+        to="/"
+        etiqueta="Inicio"
+        icono={<Home size={17} />}
+        exacto
+        alNavegar={alNavegar}
+      />
+      <Divider my={4} label="Sistemas" labelPosition="left" />
       {menu.sistemas.map((sistema) => (
-        <Stack key={sistema.id} gap={2}>
+        <GrupoSistema key={sistema.id} sistema={sistema} alNavegar={alNavegar} />
+      ))}
+    </Stack>
+  )
+}
+
+function GrupoSistema({
+  sistema,
+  alNavegar,
+}: {
+  sistema: MenuSistemaVista
+  alNavegar: () => void
+}) {
+  const [abierto, setAbierto] = useState(true)
+  const enSistema = useMatch({ path: `/${sistema.id}/*`, end: false }) !== null
+  const IconoSistema = sistema.icono ?? Layers
+  const tieneSecciones = sistema.secciones.length > 0
+  const idSecciones = `menu-secciones-${sistema.id}`
+
+  return (
+    <Stack gap={2}>
+      <Group gap={2} wrap="nowrap">
+        <Box style={{ flex: 1, minWidth: 0 }}>
           <EnlaceMenu
             to={`/${sistema.id}`}
             etiqueta={sistema.nombre}
+            icono={<IconoSistema size={17} />}
             exacto
-            alNavegar={alNavegar}
+            resaltarPadre={enSistema}
+            alNavegar={() => {
+              setAbierto(true)
+              alNavegar()
+            }}
           />
-          {sistema.secciones.map((seccion) => (
-            <EnlaceMenu
-              key={seccion.id}
-              to={`/${sistema.id}/${seccion.id}`}
-              etiqueta={seccion.nombre}
-              sangria
-              alNavegar={alNavegar}
-            />
-          ))}
-        </Stack>
-      ))}
+        </Box>
+        {tieneSecciones && (
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size="md"
+            onClick={() => setAbierto((v) => !v)}
+            aria-label={abierto ? `Ocultar reportes de ${sistema.nombre}` : `Mostrar reportes de ${sistema.nombre}`}
+            aria-expanded={abierto}
+            aria-controls={idSecciones}
+          >
+            {abierto ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+          </ActionIcon>
+        )}
+      </Group>
+
+      {tieneSecciones && (
+        <Collapse expanded={abierto} id={idSecciones}>
+          <Stack gap={2} mt={2}>
+            {sistema.secciones.map((seccion) => (
+              <EnlaceMenu
+                key={seccion.id}
+                to={`/${sistema.id}/${seccion.id}`}
+                etiqueta={seccion.nombre}
+                icono={<FileBarChart2 size={15} />}
+                derecha={
+                  seccion.soloDesarrollo ? (
+                    <Badge size="xs" variant="light" color="yellow" title="Visible en desarrollo">
+                      Dev
+                    </Badge>
+                  ) : undefined
+                }
+                sangria
+                alNavegar={alNavegar}
+              />
+            ))}
+          </Stack>
+        </Collapse>
+      )}
     </Stack>
   )
 }
@@ -135,15 +216,21 @@ function MenuSistemas({ alNavegar }: { alNavegar: () => void }) {
 function EnlaceMenu({
   to,
   etiqueta,
+  icono,
+  derecha,
   exacto = false,
   sangria = false,
+  resaltarPadre = false,
   alNavegar,
 }: {
   to: string
   etiqueta: string
+  icono?: ReactNode
+  derecha?: ReactNode
   /** Activa solo en esa dirección exacta (no en sus sub-rutas). */
   exacto?: boolean
   sangria?: boolean
+  resaltarPadre?: boolean
   alNavegar: () => void
 }) {
   const activo = useMatch({ path: to, end: exacto }) !== null
@@ -153,11 +240,15 @@ function EnlaceMenu({
       component={Link}
       to={to}
       label={etiqueta}
+      leftSection={icono}
+      rightSection={derecha}
       active={activo}
       aria-current={activo ? 'page' : undefined}
       onClick={alNavegar}
       pl={sangria ? 'xl' : undefined}
-      fw={activo ? 600 : undefined}
+      fw={activo || resaltarPadre ? 600 : undefined}
+      c={!activo && resaltarPadre ? 'verde.8' : undefined}
+      style={{ borderRadius: 'var(--mantine-radius-sm)' }}
     />
   )
 }

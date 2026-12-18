@@ -1,48 +1,53 @@
-import { BarChart } from '@mantine/charts'
-import { formatearNumero } from './formato'
+import { useMemo, type Ref } from 'react'
+import type { ControlGrafico } from './echartsMotor'
+import { LienzoGrafico } from './LienzoGrafico'
+import { altoGraficoBarras, armarOpcionBarras, type BarraDato } from './opcionesGraficos'
 
-export interface BarraDato {
-  etiqueta: string
-  valor: number
-}
-
-const ALTO_BARRA = 36
-const ALTO_EJES = 32
+export type { BarraDato } from './opcionesGraficos'
 
 /**
- * Barras horizontales con el valor al final de cada una. Es un resumen visual: los
- * lectores de pantalla lo saltean y leen la tabla con los datos exactos.
+ * Barras horizontales con Apache ECharts: valor al final de cada barra, tooltip con
+ * porcentaje del total y soporte opcional de clic para drill-down.
+ *
+ * Es un resumen visual: los lectores de pantalla lo saltean y leen la tabla exacta.
  */
 export function GraficoBarras({
   datos,
   unidad,
-  anchoEtiquetas = 110,
+  total,
+  anchoEtiquetas = 115,
+  textoAccionClick,
+  alClickBarra,
+  ref,
 }: {
-  datos: BarraDato[]
+  datos: readonly BarraDato[]
   /** Unidad de los valores, p. ej. "kg". */
   unidad: string
+  /** Total de referencia para calcular el % de participación en el tooltip. */
+  total?: number
   /** Ancho (px) reservado para los nombres de las barras. */
   anchoEtiquetas?: number
+  /** Leyenda mostrada en el tooltip cuando una barra es clicable. */
+  textoAccionClick?: string
+  /** Se dispara al hacer clic en una barra marcada con `clicable: true`. */
+  alClickBarra?: (indice: number) => void
+  ref?: Ref<ControlGrafico>
 }) {
-  const conUnidad = (valor: number) => `${formatearNumero(valor)} ${unidad}`
+  const opcion = useMemo(
+    () => armarOpcionBarras(datos, { unidad, total, anchoEtiquetas, textoAccionClick }),
+    [datos, unidad, total, anchoEtiquetas, textoAccionClick],
+  )
 
   return (
-    <BarChart
-      h={Math.max(datos.length * ALTO_BARRA + ALTO_EJES, 120)}
-      data={datos.map((d) => ({ etiqueta: d.etiqueta, valor: d.valor }))}
-      dataKey="etiqueta"
-      orientation="vertical"
-      series={[{ name: 'valor', label: unidad, color: 'verde.7' }]}
-      valueFormatter={conUnidad}
-      withBarValueLabel
-      valueLabelProps={{ position: 'right', fontSize: 12 }}
-      yAxisProps={{ width: anchoEtiquetas }}
-      xAxisProps={{ tickFormatter: formatearNumero }}
-      gridAxis="x"
-      maxBarWidth={28}
-      // Deja lugar a la derecha para la etiqueta de la barra más larga.
-      barChartProps={{ margin: { right: 72 } }}
-      aria-hidden
+    <LienzoGrafico
+      ref={ref}
+      opcion={opcion}
+      alto={altoGraficoBarras(datos.length)}
+      alClickElemento={(indice) => {
+        if (datos[indice]?.clicable) {
+          alClickBarra?.(indice)
+        }
+      }}
     />
   )
 }

@@ -4,7 +4,6 @@ import { createRoot } from 'react-dom/client'
 // para que estos puedan ajustar a los de Mantine.
 import '@mantine/core/styles.css'
 import '@mantine/dates/styles.css'
-import '@mantine/charts/styles.css'
 import { App } from '@/app/App'
 
 createRoot(document.getElementById('root')!).render(

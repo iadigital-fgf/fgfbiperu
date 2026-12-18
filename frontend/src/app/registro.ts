@@ -7,5 +7,3 @@ import { campo } from '@/sistemas/campo'
  * y agregarlo acá. El id tiene que coincidir con el del backend.
  */
 export const SISTEMAS: readonly SistemaFrontend[] = [campo]
-
-export const IDS_SISTEMAS: readonly string[] = SISTEMAS.map((s) => s.id)

@@ -1,4 +1,5 @@
-import { Button, Group, Select, Text } from '@mantine/core'
+import { Button, Group, Select, SimpleGrid, Text } from '@mantine/core'
+import { FilterX, Grid2x2, Layers, MapPin } from 'lucide-react'
 import { completarPadres, hayFiltros, opciones, SIN_FILTROS } from './filtros'
 import type { FiltrosKilos } from './tipos'
 import type { EstadoFiltros } from './useFiltrosCosecha'
@@ -32,15 +33,15 @@ export function SelectorFiltros({
     clearable: true,
     searchable: true,
     disabled: !listo,
-    w: { base: '100%', sm: 200 },
   }
 
   return (
-    <Group align="flex-end" gap="md">
+    <StackFiltros conFiltros={hayFiltros(filtros)} alLimpiar={() => alCambiar(SIN_FILTROS)}>
       <Select
         {...comun}
         label="Etapa"
-        placeholder={listo ? 'Todas' : 'Cargando…'}
+        leftSection={<Layers size={15} />}
+        placeholder={listo ? 'Todas las etapas' : 'Cargando…'}
         data={op.etapas}
         value={filtros.etapa}
         onChange={(etapa) => elegir({ etapa, modulo: null, lote: null })}
@@ -48,7 +49,8 @@ export function SelectorFiltros({
       <Select
         {...comun}
         label="Módulo"
-        placeholder={listo ? 'Todos' : 'Cargando…'}
+        leftSection={<Grid2x2 size={15} />}
+        placeholder={listo ? 'Todos los módulos' : 'Cargando…'}
         data={op.modulos}
         value={filtros.modulo}
         onChange={(modulo) => elegir({ etapa: filtros.etapa, modulo, lote: null })}
@@ -56,7 +58,8 @@ export function SelectorFiltros({
       <Select
         {...comun}
         label="Lote"
-        placeholder={listo ? 'Todos' : 'Cargando…'}
+        leftSection={<MapPin size={15} />}
+        placeholder={listo ? 'Todos los lotes' : 'Cargando…'}
         data={op.lotes.map((lote) => ({ value: String(lote), label: `Lote ${lote}` }))}
         value={filtros.lote === null ? null : String(filtros.lote)}
         onChange={(lote) =>
@@ -67,8 +70,32 @@ export function SelectorFiltros({
           })
         }
       />
-      {hayFiltros(filtros) && (
-        <Button variant="subtle" onClick={() => alCambiar(SIN_FILTROS)}>
+    </StackFiltros>
+  )
+}
+
+function StackFiltros({
+  conFiltros,
+  alLimpiar,
+  children,
+}: {
+  conFiltros: boolean
+  alLimpiar: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <Group align="flex-end" gap="md" wrap="wrap">
+      <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md" style={{ flex: 1, minWidth: 240 }}>
+        {children}
+      </SimpleGrid>
+      {conFiltros && (
+        <Button
+          variant="subtle"
+          color="gray"
+          size="sm"
+          leftSection={<FilterX size={15} />}
+          onClick={alLimpiar}
+        >
           Limpiar filtros
         </Button>
       )}

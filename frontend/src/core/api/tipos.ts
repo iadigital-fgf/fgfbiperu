@@ -10,6 +10,8 @@ export interface MenuSeccion {
   id: string
   nombre: string
   descripcion: string
+  /** Marcado en frontend cuando la sección se habilita localmente en modo desarrollo. */
+  soloDesarrollo?: boolean
 }
 
 export interface MenuSistema {

@@ -1,8 +1,10 @@
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '@/core/api/cliente'
 import { pedirKilos, pedirPeriodo } from './api'
 import type { Pedido } from './pedido'
 import type { FiltrosKilos, Periodo, ReporteKilos } from './tipos'
+import { CLAVE_COSECHA } from './useFiltrosCosecha'
 
 export interface Resultado {
   /** Período calculado por el backend (null en "personalizado": el rango lo eligió el usuario). */
@@ -16,25 +18,20 @@ export type EstadoReporte =
   | { estado: 'error'; mensaje: string; status: number | null }
   | ({ estado: 'listo' } & Resultado)
 
-type Respuesta = Extract<EstadoReporte, { estado: 'error' | 'listo' }> & { clave: string }
-
 /** A partir de cuánto se avisa que la consulta está tardando (la primera a Fabric, 1–13 s). */
 const AVISO_DEMORA_MS = 1500
 
 /**
- * Pide los kilos del período (con filtros opcionales). Para los tipos fijos, primero le pide el rango al
- * backend (el frontend no calcula rangos); en "personalizado" usa desde–hasta.
+ * Pide y cachea en el navegador los kilos del período (con filtros opcionales).
  *
- * Cada pedido tiene una clave. Mientras la última respuesta no sea la del pedido
- * vigente, el estado es "cargando". Si el pedido cambia antes de que llegue la
- * respuesta, la anterior se cancela: una respuesta vieja nunca pisa a la nueva.
- * `anterior` es el último resultado bueno, para seguir mostrándolo mientras carga.
+ * - Para los tipos fijos primero resuelve el rango contra `/periodo` (también cacheado por
+ *   separado, así cambiar solo etapa/módulo/lote reutiliza el rango sin otra ida al servidor).
+ * - `keepPreviousData` conserva en pantalla el último resultado válido mientras carga un
+ *   nuevo filtro o período, y volver a una consulta reciente responde en 0 ms.
+ * - `actualizar()` invalida la caché de Cosecha en el navegador y vuelve a pedir al backend.
  */
 export function useReporteCosecha(pedido: Pedido, filtros: FiltrosKilos) {
-  const [intento, setIntento] = useState(0)
-  const [respuesta, setRespuesta] = useState<Respuesta | null>(null)
-  const [anterior, setAnterior] = useState<Resultado | null>(null)
-  const [claveDemorada, setClaveDemorada] = useState<string | null>(null)
+  const queryClient = useQueryClient()
 
   const { tipo } = pedido
   const fecha = pedido.tipo === 'personalizado' ? undefined : pedido.fecha
@@ -42,58 +39,94 @@ export function useReporteCosecha(pedido: Pedido, filtros: FiltrosKilos) {
   const hasta = pedido.tipo === 'personalizado' ? pedido.hasta : undefined
   const incompleto = tipo === 'personalizado' && (!desde || !hasta)
   const { etapa, modulo, lote } = filtros
-  const clave = JSON.stringify([tipo, fecha, desde, hasta, etapa, modulo, lote, intento])
 
-  useEffect(() => {
-    if (incompleto) return
-    const control = new AbortController()
-    const temporizador = setTimeout(() => setClaveDemorada(clave), AVISO_DEMORA_MS)
+  const claveParametros = {
+    tipo,
+    fecha: fecha ?? null,
+    desde: desde ?? null,
+    hasta: hasta ?? null,
+    etapa,
+    modulo,
+    lote,
+  }
+  const claveSerializada = JSON.stringify(claveParametros)
 
-    const filtrosKilos = { etapa, modulo, lote }
-    const obtener = async (): Promise<Resultado> => {
+  const consulta = useQuery({
+    queryKey: [...CLAVE_COSECHA, 'reporte', claveParametros],
+    enabled: !incompleto,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }): Promise<Resultado> => {
+      const filtrosKilos = { etapa, modulo, lote }
       if (tipo === 'personalizado') {
-        const reporte = await pedirKilos(desde!, hasta!, filtrosKilos, control.signal)
+        const reporte = await pedirKilos(desde!, hasta!, filtrosKilos, signal)
         return { periodo: null, reporte }
       }
-      const periodo = await pedirPeriodo(tipo, fecha, control.signal)
-      const reporte = await pedirKilos(periodo.desde, periodo.hasta, filtrosKilos, control.signal)
+      const periodo = await queryClient.fetchQuery({
+        queryKey: [...CLAVE_COSECHA, 'periodo', { tipo, fecha: fecha ?? null }],
+        queryFn: ({ signal: s }) => pedirPeriodo(tipo, fecha, s),
+      })
+      const reporte = await pedirKilos(periodo.desde, periodo.hasta, filtrosKilos, signal)
       return { periodo, reporte }
-    }
+    },
+  })
 
-    obtener()
-      .then((resultado) => {
-        setRespuesta({ clave, estado: 'listo', ...resultado })
-        setAnterior(resultado)
-      })
-      .catch((e: unknown) => {
-        if (control.signal.aborted) return
-        // 401: el cliente ya avisó a la sesión y se muestra el login; acá no hay nada que hacer.
-        if (e instanceof ApiError && e.status === 401) return
-        setRespuesta(
-          e instanceof ApiError
-            ? { clave, estado: 'error', mensaje: e.message, status: e.status }
-            : {
-                clave,
-                estado: 'error',
-                mensaje: 'No se pudo conectar con el servidor.',
-                status: null,
-              },
-        )
-      })
-      .finally(() => clearTimeout(temporizador))
+  const [claveDemorada, setClaveDemorada] = useState<string | null>(null)
 
+  useEffect(() => {
+    if (!consulta.isFetching) return
+    const temporizador = setTimeout(() => setClaveDemorada(claveSerializada), AVISO_DEMORA_MS)
     return () => {
-      control.abort()
       clearTimeout(temporizador)
+      setClaveDemorada(null)
     }
-  }, [tipo, fecha, desde, hasta, etapa, modulo, lote, incompleto, clave])
+  }, [consulta.isFetching, claveSerializada])
 
-  const reintentar = useCallback(() => setIntento((n) => n + 1), [])
+  const demorado = consulta.isFetching && claveDemorada === claveSerializada
+
+  const actualizar = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: CLAVE_COSECHA })
+  }, [queryClient])
+
+  const hoy =
+    consulta.data?.periodo?.hoy ??
+    queryClient
+      .getQueriesData<Periodo>({ queryKey: [...CLAVE_COSECHA, 'periodo'] })
+      .find(([, p]) => p?.hoy)?.[1]?.hoy ??
+    null
 
   let estado: EstadoReporte
-  if (incompleto) estado = { estado: 'incompleto' }
-  else if (respuesta?.clave === clave) estado = respuesta
-  else estado = { estado: 'cargando', demorado: claveDemorada === clave }
+  let anterior: Resultado | null = null
 
-  return { ...estado, anterior, reintentar }
+  if (incompleto) {
+    estado = { estado: 'incompleto' }
+  } else if (consulta.isError) {
+    if (consulta.error instanceof ApiError && consulta.error.status === 401) {
+      estado = { estado: 'cargando', demorado: false }
+    } else {
+      estado =
+        consulta.error instanceof ApiError
+          ? { estado: 'error', mensaje: consulta.error.message, status: consulta.error.status }
+          : {
+              estado: 'error',
+              mensaje: 'No se pudo conectar con el servidor.',
+              status: null,
+            }
+    }
+  } else if (consulta.isPending || consulta.isPlaceholderData) {
+    anterior = consulta.data ?? null
+    estado = { estado: 'cargando', demorado }
+  } else {
+    anterior = consulta.data
+    estado = { estado: 'listo', ...consulta.data }
+  }
+
+  return {
+    ...estado,
+    anterior,
+    hoy,
+    actualizando: !incompleto && consulta.isFetching,
+    demorado,
+    reintentar: actualizar,
+    actualizar,
+  }
 }

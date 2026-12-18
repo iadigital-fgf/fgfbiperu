@@ -1,36 +1,70 @@
-import { Group, Paper, SegmentedControl, Stack, Text, Title } from '@mantine/core'
-import { useState } from 'react'
-import { GraficoBarras, type BarraDato } from '@/core/ui/GraficoBarras'
-import { TablaJerarquica, type NodoJerarquia } from '@/core/ui/TablaJerarquica'
-import type { ReporteKilos } from './tipos'
-
-type Nivel = 'etapa' | 'modulo' | 'lote'
-
-// Nombres para los valores vacíos (null) que puede traer la capa oro.
-const nombreEtapa = (etapa: string | null) => etapa ?? 'Sin etapa'
-const nombreModulo = (modulo: string | null) => modulo ?? 'Sin módulo'
-const nombreLote = (lote: number | null) => (lote === null ? 'Sin lote' : `Lote ${lote}`)
+import {
+  Anchor,
+  Breadcrumbs,
+  Group,
+  Paper,
+  SegmentedControl,
+  Stack,
+  Text,
+  Title,
+} from '@mantine/core'
+import { ChevronRight, MousePointerClick } from 'lucide-react'
+import { useRef, useState } from 'react'
+import type { ControlGrafico } from '@/core/ui/echartsMotor'
+import { GraficoBarras } from '@/core/ui/GraficoBarras'
+import { BotonDescargarGrafico } from '@/core/ui/LienzoGrafico'
+import { TablaJerarquica } from '@/core/ui/TablaJerarquica'
+import {
+  armarArbolCosecha,
+  armarBarrasCosecha,
+  armarMigasCosecha,
+  nivelInicialCosecha,
+  textoAccionNivel,
+  type Nivel,
+} from './desglosesDatos'
+import { completarPadres } from './filtros'
+import type { Filtros, FiltrosKilos, ReporteKilos } from './tipos'
 
 /**
- * Desglose de los kilos: un gráfico de barras (con selector de nivel) y una sola tabla
- * con la jerarquía etapa → módulo → lote y sus subtotales. El orden es el que manda el
- * backend (vacíos al final).
+ * Desglose de los kilos: gráfico interactivo de barras (con drill-down por clic, migas
+ * de pan, selector de nivel y descarga PNG) y tabla jerárquica etapa → módulo → lote.
  */
-export function Desgloses({ reporte }: { reporte: ReporteKilos }) {
-  // Con un módulo o lote filtrado, lo útil es ver sus lotes; si no, los módulos.
-  const { modulo, lote } = reporte.filtros
-  const nivelInicial: Nivel = modulo !== null || lote !== null ? 'lote' : 'modulo'
+export function Desgloses({
+  reporte,
+  catalogo,
+  alCambiarFiltros,
+}: {
+  reporte: ReporteKilos
+  catalogo: Filtros | null
+  alCambiarFiltros: (nuevos: FiltrosKilos) => void
+}) {
+  const nivelInicial = nivelInicialCosecha(reporte)
+  const claveFiltros = JSON.stringify([
+    reporte.filtros.etapa,
+    reporte.filtros.modulo,
+    reporte.filtros.lote,
+    nivelInicial,
+  ])
+
+  const aplicarFiltro = (destino: FiltrosKilos) => {
+    alCambiarFiltros(catalogo ? completarPadres(catalogo, destino) : destino)
+  }
 
   return (
     <Stack gap="md">
-      {/* La key reinicia el nivel elegido cuando cambian los filtros. */}
-      <GraficoPorNivel key={nivelInicial} reporte={reporte} nivelInicial={nivelInicial} />
+      {/* La key sincroniza el nivel sugerido cada vez que cambian los filtros en la URL. */}
+      <GraficoPorNivel
+        key={claveFiltros}
+        reporte={reporte}
+        nivelInicial={nivelInicial}
+        alFiltrar={aplicarFiltro}
+      />
       <Paper withBorder shadow="xs" p="lg">
         <Title order={2} size="h4" mb="sm">
           Detalle por etapa, módulo y lote
         </Title>
         <TablaJerarquica
-          nodos={arbol(reporte)}
+          nodos={armarArbolCosecha(reporte)}
           total={reporte.total_kilos}
           unidad="kg"
           etiquetaValor="Kilos"
@@ -43,76 +77,92 @@ export function Desgloses({ reporte }: { reporte: ReporteKilos }) {
 function GraficoPorNivel({
   reporte,
   nivelInicial,
+  alFiltrar,
 }: {
   reporte: ReporteKilos
   nivelInicial: Nivel
+  alFiltrar: (destino: FiltrosKilos) => void
 }) {
   const [nivel, setNivel] = useState<Nivel>(nivelInicial)
+  const graficoRef = useRef<ControlGrafico | null>(null)
+
+  const datos = armarBarrasCosecha(reporte, nivel)
+  const migas = armarMigasCosecha(reporte.filtros)
+  const hayClicables = datos.some((d) => d.clicable)
+  const nombreArchivo = `cosecha-${nivel}-${reporte.desde}-${reporte.hasta}`
 
   return (
     <Paper withBorder shadow="xs" p="lg">
-      <Group justify="space-between" gap="sm" mb="md">
+      <Group justify="space-between" gap="sm" mb="xs" wrap="wrap">
         <Title order={2} size="h4" id="kilos-por">
           Kilos por
         </Title>
-        <SegmentedControl
-          size="sm"
-          aria-labelledby="kilos-por"
-          data={[
-            { value: 'etapa', label: 'Etapa' },
-            { value: 'modulo', label: 'Módulo' },
-            { value: 'lote', label: 'Lote' },
-          ]}
-          value={nivel}
-          onChange={(v) => setNivel(v as Nivel)}
-        />
+        <Group gap="xs" wrap="nowrap">
+          <SegmentedControl
+            size="sm"
+            aria-labelledby="kilos-por"
+            data={[
+              { value: 'etapa', label: 'Etapa' },
+              { value: 'modulo', label: 'Módulo' },
+              { value: 'lote', label: 'Lote' },
+            ]}
+            value={nivel}
+            onChange={(v) => setNivel(v as Nivel)}
+          />
+          <BotonDescargarGrafico graficoRef={graficoRef} nombreArchivo={nombreArchivo} />
+        </Group>
       </Group>
+
+      <Group justify="space-between" gap="xs" mb="md" wrap="wrap">
+        <Breadcrumbs separator={<ChevronRight size={14} />} separatorMargin={6}>
+          {migas.map((miga) =>
+            miga.actual ? (
+              <Text key={miga.etiqueta} size="sm" fw={600} c="verde.8">
+                {miga.etiqueta}
+              </Text>
+            ) : (
+              <Anchor
+                key={miga.etiqueta}
+                component="button"
+                type="button"
+                size="sm"
+                c="dimmed"
+                onClick={() => alFiltrar(miga.filtros)}
+              >
+                {miga.etiqueta}
+              </Anchor>
+            ),
+          )}
+        </Breadcrumbs>
+
+        {hayClicables && (
+          <Group gap={5} c="dimmed">
+            <MousePointerClick size={14} />
+            <Text size="xs">Hacé clic en una barra para profundizar</Text>
+          </Group>
+        )}
+      </Group>
+
       <GraficoBarras
-        datos={barras(reporte, nivel)}
+        ref={graficoRef}
+        datos={datos}
         unidad="kg"
-        anchoEtiquetas={nivel === 'lote' ? 150 : 110}
+        total={reporte.total_kilos}
+        anchoEtiquetas={nivel === 'lote' && reporte.filtros.modulo === null ? 155 : 115}
+        textoAccionClick={textoAccionNivel(nivel)}
+        alClickBarra={(indice) => {
+          const barra = datos[indice]
+          if (!barra?.filtroDestino) return
+          if (barra.nivelSiguiente) setNivel(barra.nivelSiguiente)
+          alFiltrar(barra.filtroDestino)
+        }}
       />
-      {nivel === 'lote' && (
+
+      {nivel === 'lote' && reporte.filtros.modulo === null && (
         <Text size="xs" c="dimmed" mt="xs">
           Cada lote se rotula con su módulo.
         </Text>
       )}
     </Paper>
   )
-}
-
-function barras(reporte: ReporteKilos, nivel: Nivel): BarraDato[] {
-  if (nivel === 'etapa') {
-    return reporte.por_etapa.map((f) => ({ etiqueta: nombreEtapa(f.etapa), valor: f.kilos }))
-  }
-  if (nivel === 'modulo') {
-    return reporte.por_modulo.map((f) => ({ etiqueta: nombreModulo(f.modulo), valor: f.kilos }))
-  }
-  return reporte.por_lote.map((f) => ({
-    etiqueta: `${nombreModulo(f.modulo)} · ${nombreLote(f.lote)}`,
-    valor: f.kilos,
-  }))
-}
-
-/** Arma el árbol etapa → módulo → lote con los subtotales que ya calculó el backend. */
-function arbol(reporte: ReporteKilos): NodoJerarquia[] {
-  return reporte.por_etapa.map((e) => ({
-    clave: JSON.stringify([e.etapa]),
-    nombre: nombreEtapa(e.etapa),
-    valor: e.kilos,
-    hijos: reporte.por_modulo
-      .filter((m) => m.etapa === e.etapa)
-      .map((m) => ({
-        clave: JSON.stringify([e.etapa, m.modulo]),
-        nombre: nombreModulo(m.modulo),
-        valor: m.kilos,
-        hijos: reporte.por_lote
-          .filter((l) => l.etapa === e.etapa && l.modulo === m.modulo)
-          .map((l) => ({
-            clave: JSON.stringify([e.etapa, m.modulo, l.lote]),
-            nombre: nombreLote(l.lote),
-            valor: l.kilos,
-          })),
-      })),
-  }))
 }

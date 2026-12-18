@@ -1,5 +1,6 @@
 import { Group, SegmentedControl, Select, Stack } from '@mantine/core'
 import { DatePickerInput, type DatesRangeValue } from '@mantine/dates'
+import { Calendar, CalendarRange } from 'lucide-react'
 import { useState } from 'react'
 import { OPCIONES, type Pedido, type TipoSelector } from './pedido'
 
@@ -51,6 +52,7 @@ export function SelectorPeriodo({
       <Select
         hiddenFrom="md"
         label="Período"
+        leftSection={<CalendarRange size={16} />}
         data={OPCIONES}
         value={pedido.tipo}
         onChange={cambiarTipo}
@@ -69,12 +71,13 @@ export function SelectorPeriodo({
           />
         ) : (
           <DatePickerInput
-            label="Fecha"
+            label="Fecha de referencia"
             description="Cualquier día del período"
+            leftSection={<Calendar size={16} />}
             valueFormat={FORMATO}
             value={pedido.fecha ?? hoy}
             onChange={(fecha) => fecha && alCambiar({ tipo: pedido.tipo, fecha })}
-            w={180}
+            w={{ base: '100%', sm: 210 }}
           />
         )}
       </Group>
@@ -106,6 +109,7 @@ function RangoPersonalizado({
       label="Desde – hasta"
       description="Hasta un año"
       placeholder="Elegí las dos fechas"
+      leftSection={<CalendarRange size={16} />}
       valueFormat={FORMATO}
       value={valor}
       onChange={(nuevo) => {
@@ -114,7 +118,7 @@ function RangoPersonalizado({
         if (d && h) alElegir(d, h)
       }}
       error={error}
-      miw={260}
+      w={{ base: '100%', sm: 280 }}
     />
   )
 }

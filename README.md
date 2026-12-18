@@ -3,13 +3,13 @@
 App web de reportería de **solo lectura** para el directorio y los gerentes de FGF Trapani.
 Lee la capa oro de Microsoft Fabric y muestra los reportes de cada sistema (hoy: Campo).
 
-- **Frontend:** React + TypeScript (Vite) con Mantine → `frontend/`
+- **Frontend:** React + TypeScript (Vite) con Mantine, Apache ECharts, Lucide y TanStack Query → `frontend/`
 - **Backend:** Python + FastAPI + Pydantic → `backend/`
 
 Documentación:
 
-- [`docs/arquitectura.md`](docs/arquitectura.md): estructura, reglas de segmentación y cómo
-  sumar sistemas o reportes.
+- [`docs/arquitectura.md`](docs/arquitectura.md): estructura, stack tecnológico, reglas de
+  segmentación, plan de evolución del frontend y cómo sumar sistemas o reportes.
 - [`docs/requisitos.md`](docs/requisitos.md): requisitos, decisiones tomadas y alcance del MVP.
 
 ## Desarrollo local
@@ -106,7 +106,7 @@ personalizado) y los filtros quedan en la URL, por ejemplo
 
 ```bash
 cd backend && ruff check . && lint-imports && pytest
-cd frontend && npm run lint && npm run build
+cd frontend && npm run lint && npm test && npm run build
 ```
 
 `lint-imports` (backend) y `npm run lint` (frontend) controlan las **reglas de segmentación**:

@@ -41,6 +41,19 @@ export function hayFiltros(filtros: FiltrosKilos): boolean {
   return filtros.etapa !== null || filtros.modulo !== null || filtros.lote !== null
 }
 
+/**
+ * Quita un chip de filtro respetando la cascada etapa → módulo → lote:
+ * quitar etapa limpia también módulo y lote; quitar módulo limpia también lote.
+ */
+export function quitarFiltro(
+  filtros: FiltrosKilos,
+  clave: keyof FiltrosKilos,
+): FiltrosKilos {
+  if (clave === 'etapa') return SIN_FILTROS
+  if (clave === 'modulo') return { etapa: filtros.etapa, modulo: null, lote: null }
+  return { etapa: filtros.etapa, modulo: filtros.modulo, lote: null }
+}
+
 // --- Catálogo: opciones en cascada ---------------------------------------------------
 
 interface Lote {

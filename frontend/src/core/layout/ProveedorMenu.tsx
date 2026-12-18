@@ -1,35 +1,43 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useMemo, type ReactNode } from 'react'
 import { apiGet } from '@/core/api/cliente'
 import type { MenuSistema } from '@/core/api/tipos'
-import { MenuContexto, type EstadoMenu } from './menuContexto'
+import type { SistemaFrontend } from '@/core/sistema'
+import { armarMenuSistemas, MenuContexto, type EstadoMenu } from './menuContexto'
 
 /**
- * Pide el menú al backend una sola vez y lo comparte con toda la app.
+ * Pide el menú al backend y lo comparte con toda la app.
  *
- * `idsConCodigo` son los sistemas que el frontend sabe mostrar: si el backend
- * manda uno que el frontend todavía no tiene, se omite en vez de romper.
+ * `sistemas` son los módulos que el frontend sabe mostrar: si el backend manda
+ * uno que el frontend todavía no tiene, se omite; y en modo desarrollo expone
+ * también las secciones en construcción declaradas en cada manifiesto.
  */
 export function ProveedorMenu({
-  idsConCodigo,
+  sistemas,
   children,
 }: {
-  idsConCodigo: readonly string[]
+  sistemas: readonly SistemaFrontend[]
   children: ReactNode
 }) {
-  const [menu, setMenu] = useState<EstadoMenu>({ estado: 'cargando' })
+  const consulta = useQuery({
+    queryKey: ['portal', 'menu'],
+    queryFn: ({ signal }) => apiGet<MenuSistema[]>('/menu', signal),
+    staleTime: 10 * 60 * 1000,
+  })
 
-  useEffect(() => {
-    const control = new AbortController()
-    apiGet<MenuSistema[]>('/menu', control.signal)
-      .then((sistemas) =>
-        setMenu({ estado: 'listo', sistemas: sistemas.filter((s) => idsConCodigo.includes(s.id)) }),
-      )
-      .catch((e: unknown) => {
-        if (control.signal.aborted) return
-        setMenu({ estado: 'error', mensaje: e instanceof Error ? e.message : String(e) })
-      })
-    return () => control.abort()
-  }, [idsConCodigo])
+  const menu = useMemo<EstadoMenu>(() => {
+    if (consulta.isPending) return { estado: 'cargando' }
+    if (consulta.isError) {
+      return {
+        estado: 'error',
+        mensaje: consulta.error instanceof Error ? consulta.error.message : String(consulta.error),
+      }
+    }
+    return {
+      estado: 'listo',
+      sistemas: armarMenuSistemas(consulta.data, sistemas, import.meta.env.DEV),
+    }
+  }, [consulta.isPending, consulta.isError, consulta.error, consulta.data, sistemas])
 
   return <MenuContexto value={menu}>{children}</MenuContexto>
 }

@@ -6,20 +6,46 @@ import {
   Group,
   LoadingOverlay,
   Paper,
+  Pill,
+  SimpleGrid,
   Stack,
   Text,
+  ThemeIcon,
   Title,
 } from '@mantine/core'
+import {
+  Award,
+  CalendarArrowUp,
+  Clock,
+  FilterX,
+  FlaskConical,
+  Layers,
+  RefreshCw,
+  Scale,
+} from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { Cargando, MensajeError } from '@/core/ui/Estado'
-import { formatearFecha, formatearHora, formatearKilos } from '@/core/ui/formato'
+import {
+  formatearFecha,
+  formatearHora,
+  formatearKilos,
+  formatearPorcentaje,
+} from '@/core/ui/formato'
 import { Pagina } from '@/core/ui/Pagina'
 import { Desgloses } from './Desgloses'
-import { escribirFiltros, hayFiltros, leerFiltros, validarContraCatalogo } from './filtros'
+import {
+  escribirFiltros,
+  hayFiltros,
+  leerFiltros,
+  quitarFiltro,
+  SIN_FILTROS,
+  validarContraCatalogo,
+} from './filtros'
 import { escribirPedido, ETIQUETAS, leerPedido, type Pedido } from './pedido'
+import { calcularResumenCosecha } from './resumenCosecha'
 import { SelectorFiltros } from './SelectorFiltros'
 import { SelectorPeriodo } from './SelectorPeriodo'
-import type { FiltrosKilos } from './tipos'
+import type { FiltrosKilos, ReporteKilos } from './tipos'
 import { useFiltrosCosecha } from './useFiltrosCosecha'
 import { useReporteCosecha, type Resultado } from './useReporteCosecha'
 
@@ -41,7 +67,6 @@ export function PaginaCosecha() {
   // Mientras carga se sigue mostrando el último resultado bueno, atenuado.
   const visible: Resultado | null =
     r.estado === 'listo' ? r : r.estado === 'cargando' ? r.anterior : null
-  const hoy = r.anterior?.periodo?.hoy ?? null
   // Un 422 en "personalizado" es un rango inválido: se muestra junto al calendario.
   const errorRango =
     r.estado === 'error' && r.status === 422 && pedido.tipo === 'personalizado' ? r.mensaje : null
@@ -57,13 +82,16 @@ export function PaginaCosecha() {
         <Paper withBorder shadow="xs" p="md">
           <SelectorPeriodo
             pedido={pedido}
-            hoy={hoy}
+            hoy={r.hoy}
             rango={r.estado === 'listo' ? { desde: r.reporte.desde, hasta: r.reporte.hasta } : null}
             errorRango={errorRango}
             alCambiar={cambiarPedido}
           />
           <Divider my="md" />
           <SelectorFiltros catalogo={catalogo} filtros={filtros} alCambiar={cambiarFiltros} />
+          {hayFiltros(filtros) && (
+            <ChipsFiltrosActivos filtros={filtros} alCambiar={cambiarFiltros} />
+          )}
         </Paper>
 
         {r.estado === 'cargando' && !visible && <Cargando texto={textoCarga(r.demorado)} />}
@@ -71,51 +99,59 @@ export function PaginaCosecha() {
         {r.estado === 'error' && !errorRango && (
           <MensajeError titulo="No se pudieron cargar los datos">
             {r.mensaje}{' '}
-            <Button variant="light" color="red" size="xs" ml="xs" onClick={r.reintentar}>
+            <Button
+              variant="light"
+              color="red"
+              size="xs"
+              ml="xs"
+              leftSection={<RefreshCw size={14} />}
+              loading={r.actualizando}
+              onClick={() => void r.reintentar()}
+            >
               Reintentar
             </Button>
           </MensajeError>
         )}
 
         {visible && (
-          <Box pos="relative">
-            <LoadingOverlay
-              visible={r.estado === 'cargando'}
-              zIndex={10}
-              overlayProps={{ blur: 1 }}
-              loaderProps={{
-                children: <CargaSuperpuesta demorado={r.estado === 'cargando' && r.demorado} />,
-              }}
+          <Stack gap="md">
+            <BarraEstadoReporte
+              tipoEtiqueta={ETIQUETAS[visible.periodo?.tipo ?? 'personalizado']}
+              desde={visible.reporte.desde}
+              hasta={visible.reporte.hasta}
+              leidoEn={visible.reporte.leido_en}
+              actualizando={r.actualizando}
+              alActualizar={() => void r.actualizar()}
             />
-            <Stack gap="md">
-              <Group justify="space-between" gap="xs">
-                <Text>
-                  <Text span c="dimmed">
-                    Período:
-                  </Text>{' '}
-                  {ETIQUETAS[visible.periodo?.tipo ?? 'personalizado']} ·{' '}
-                  {visible.reporte.desde === visible.reporte.hasta
-                    ? formatearFecha(visible.reporte.desde)
-                    : `del ${formatearFecha(visible.reporte.desde)} al ${formatearFecha(visible.reporte.hasta)}`}
-                </Text>
-                <Text size="sm" c="dimmed">
-                  Datos al {formatearHora(visible.reporte.leido_en)}
-                </Text>
-              </Group>
+
+            <Box pos="relative">
+              <LoadingOverlay
+                visible={r.actualizando}
+                zIndex={10}
+                overlayProps={{ blur: 1 }}
+                loaderProps={{
+                  children: <CargaSuperpuesta demorado={r.demorado} />,
+                }}
+              />
               {visible.reporte.por_lote.length === 0 ? (
                 <SinDatos
                   ultima={visible.reporte.ultima_fecha_con_datos}
                   conFiltros={hayFiltros(visible.reporte.filtros)}
                   alIrA={irA}
+                  alQuitarFiltros={() => cambiarFiltros(SIN_FILTROS)}
                 />
               ) : (
-                <>
-                  <Total kilos={visible.reporte.total_kilos} />
-                  <Desgloses reporte={visible.reporte} />
-                </>
+                <Stack gap="md">
+                  <TarjetasResumen reporte={visible.reporte} />
+                  <Desgloses
+                    reporte={visible.reporte}
+                    catalogo={catalogo.estado === 'listo' ? catalogo.catalogo : null}
+                    alCambiarFiltros={cambiarFiltros}
+                  />
+                </Stack>
               )}
-            </Stack>
-          </Box>
+            </Box>
+          </Stack>
         )}
       </Stack>
     </Pagina>
@@ -134,23 +170,186 @@ function CargaSuperpuesta({ demorado }: { demorado: boolean }) {
 
 function AvisoPrueba() {
   return (
-    <Alert color="yellow" variant="light" title="Datos en etapa de prueba" role="note">
+    <Alert
+      color="yellow"
+      variant="light"
+      icon={<FlaskConical size={18} />}
+      title="Datos en etapa de prueba"
+      role="note"
+      py="xs"
+    >
       Hoy los kilos pueden aparecer duplicados por una carga de prueba. Se van a corregir en el
       origen de los datos.
     </Alert>
   )
 }
 
-function Total({ kilos }: { kilos: number }) {
+function ChipsFiltrosActivos({
+  filtros,
+  alCambiar,
+}: {
+  filtros: FiltrosKilos
+  alCambiar: (nuevos: FiltrosKilos) => void
+}) {
   return (
-    <Paper withBorder shadow="xs" p="lg">
-      <Text c="dimmed" size="sm">
-        Total del período
+    <Group gap="xs" mt="sm" wrap="wrap">
+      <Text size="xs" c="dimmed" fw={500}>
+        Filtros activos:
       </Text>
-      <Title order={2} fz={40} c="verde.7">
-        {formatearKilos(kilos)}
-      </Title>
-    </Paper>
+      <Pill.Group>
+        {filtros.etapa !== null && (
+          <Pill
+            size="sm"
+            withRemoveButton
+            removeButtonProps={{ 'aria-label': `Quitar filtro ${filtros.etapa}` }}
+            onRemove={() => alCambiar(quitarFiltro(filtros, 'etapa'))}
+          >
+            Etapa: {filtros.etapa}
+          </Pill>
+        )}
+        {filtros.modulo !== null && (
+          <Pill
+            size="sm"
+            withRemoveButton
+            removeButtonProps={{ 'aria-label': `Quitar filtro ${filtros.modulo}` }}
+            onRemove={() => alCambiar(quitarFiltro(filtros, 'modulo'))}
+          >
+            Módulo: {filtros.modulo}
+          </Pill>
+        )}
+        {filtros.lote !== null && (
+          <Pill
+            size="sm"
+            withRemoveButton
+            removeButtonProps={{ 'aria-label': `Quitar filtro Lote ${filtros.lote}` }}
+            onRemove={() => alCambiar(quitarFiltro(filtros, 'lote'))}
+          >
+            Lote {filtros.lote}
+          </Pill>
+        )}
+      </Pill.Group>
+    </Group>
+  )
+}
+
+function BarraEstadoReporte({
+  tipoEtiqueta,
+  desde,
+  hasta,
+  leidoEn,
+  actualizando,
+  alActualizar,
+}: {
+  tipoEtiqueta: string
+  desde: string
+  hasta: string
+  leidoEn: string
+  actualizando: boolean
+  alActualizar: () => void
+}) {
+  return (
+    <Group justify="space-between" gap="xs" wrap="wrap">
+      <Text size="sm">
+        <Text span c="dimmed">
+          Período:
+        </Text>{' '}
+        <Text span fw={600}>
+          {tipoEtiqueta}
+        </Text>{' '}
+        ·{' '}
+        {desde === hasta
+          ? formatearFecha(desde)
+          : `del ${formatearFecha(desde)} al ${formatearFecha(hasta)}`}
+      </Text>
+      <Group gap="xs" wrap="nowrap">
+        <Group gap={4} wrap="nowrap" c="dimmed">
+          <Clock size={13} aria-hidden />
+          <Text size="xs">Datos al {formatearHora(leidoEn)}</Text>
+        </Group>
+        <Button
+          variant="light"
+          color="verde"
+          size="compact-xs"
+          leftSection={<RefreshCw size={13} />}
+          loading={actualizando}
+          onClick={alActualizar}
+        >
+          Actualizar
+        </Button>
+      </Group>
+    </Group>
+  )
+}
+
+function TarjetasResumen({ reporte }: { reporte: ReporteKilos }) {
+  const resumen = calcularResumenCosecha(reporte)
+  const estiloTabular = { fontVariantNumeric: 'tabular-nums' } as const
+
+  return (
+    <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+      <Paper
+        withBorder
+        shadow="xs"
+        p="lg"
+        style={{ borderLeft: '4px solid var(--mantine-color-verde-7)' }}
+      >
+        <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+          <Text c="dimmed" size="xs" tt="uppercase" fw={600} lts={0.4}>
+            Total cosechado
+          </Text>
+          <ThemeIcon variant="light" color="verde" size="md" radius="md">
+            <Scale size={16} />
+          </ThemeIcon>
+        </Group>
+        <Title order={2} fz={{ base: 28, md: 34 }} c="verde.8" mt={6} style={estiloTabular}>
+          {formatearKilos(resumen.totalKilos)}
+        </Title>
+        <Text size="xs" c="dimmed" mt={6}>
+          {resumen.diasEnRango === 1
+            ? 'Jornada única seleccionada'
+            : `${resumen.diasEnRango} días en el rango consultado`}
+        </Text>
+      </Paper>
+
+      <Paper withBorder shadow="xs" p="lg">
+        <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+          <Text c="dimmed" size="xs" tt="uppercase" fw={600} lts={0.4}>
+            Ritmo y alcance
+          </Text>
+          <ThemeIcon variant="light" color="verde" size="md" radius="md">
+            <Layers size={16} />
+          </ThemeIcon>
+        </Group>
+        <Title order={3} fz={{ base: 22, md: 26 }} mt={6} style={estiloTabular}>
+          {resumen.diasEnRango === 1
+            ? `${resumen.lotesConDatos} ${resumen.lotesConDatos === 1 ? 'lote activo' : 'lotes activos'}`
+            : `${formatearKilos(resumen.promedioDiarioKilos)} / día`}
+        </Title>
+        <Text size="xs" c="dimmed" mt={6}>
+          {resumen.modulosConDatos} {resumen.modulosConDatos === 1 ? 'módulo' : 'módulos'} ·{' '}
+          {resumen.lotesConDatos} {resumen.lotesConDatos === 1 ? 'lote con cosecha' : 'lotes con cosecha'}
+        </Text>
+      </Paper>
+
+      <Paper withBorder shadow="xs" p="lg">
+        <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+          <Text c="dimmed" size="xs" tt="uppercase" fw={600} lts={0.4}>
+            {resumen.lider?.etiquetaCategoria ?? 'Mayor aporte'}
+          </Text>
+          <ThemeIcon variant="light" color="yellow" size="md" radius="md">
+            <Award size={16} />
+          </ThemeIcon>
+        </Group>
+        <Title order={3} fz={{ base: 22, md: 26 }} mt={6} lineClamp={1}>
+          {resumen.lider?.nombre ?? '—'}
+        </Title>
+        <Text size="xs" c="dimmed" mt={6} style={estiloTabular}>
+          {resumen.lider
+            ? `${formatearKilos(resumen.lider.kilos)} · ${formatearPorcentaje(resumen.lider.proporcion)} del total`
+            : 'Sin producción registrada'}
+        </Text>
+      </Paper>
+    </SimpleGrid>
   )
 }
 
@@ -158,23 +357,43 @@ function SinDatos({
   ultima,
   conFiltros,
   alIrA,
+  alQuitarFiltros,
 }: {
   ultima: string | null
   conFiltros: boolean
   alIrA: (fecha: string) => void
+  alQuitarFiltros: () => void
 }) {
   return (
     <Paper withBorder shadow="xs" p="lg">
-      <Group justify="space-between" gap="md">
+      <Group justify="space-between" gap="md" wrap="wrap">
         <div>
           <Text fw={600}>
             {conFiltros ? 'Sin datos para este período y filtros.' : 'Sin datos para este período.'}
           </Text>
-          <Text c="dimmed">
-            {ultima ? `Último dato: ${formatearFecha(ultima)}` : 'Todavía no hay datos cargados.'}
+          <Text c="dimmed" size="sm">
+            {ultima ? `Último dato disponible: ${formatearFecha(ultima)}` : 'Todavía no hay datos cargados.'}
           </Text>
         </div>
-        {ultima && <Button onClick={() => alIrA(ultima)}>Ir al {formatearFecha(ultima)}</Button>}
+        <Group gap="xs" wrap="wrap">
+          {conFiltros && (
+            <Button
+              variant="default"
+              leftSection={<FilterX size={15} />}
+              onClick={alQuitarFiltros}
+            >
+              Quitar filtros
+            </Button>
+          )}
+          {ultima && (
+            <Button
+              leftSection={<CalendarArrowUp size={15} />}
+              onClick={() => alIrA(ultima)}
+            >
+              Ir al {formatearFecha(ultima)}
+            </Button>
+          )}
+        </Group>
       </Group>
     </Paper>
   )
